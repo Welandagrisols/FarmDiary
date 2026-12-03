@@ -2,7 +2,6 @@
   "expo": {
     "name": "Agrisols Farm Diary",
     "slug": "farm-diary",
-    "owner": "wesley12404",
     "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -13,7 +12,7 @@
       "bundleIdentifier": "com.farmdiary"
     },
     "android": {
-      "package": "com.farmdiary.test",
+      "package": "com.farmdiary",
       "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#1B5E20",
@@ -67,7 +66,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "5f77fef5-6810-4371-9600-4d41d42ec265"
+        "projectId": "eda7ceee-0d43-4a6e-945e-37f315d2278c"
       }
     }
   }
