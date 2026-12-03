@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +18,7 @@ import { useFarm } from "@/context/FarmContext";
 import { farmTeamApi } from "@/lib/api";
 import { addFarmWorker, getFarmWorkers, setFarmWorkerActive } from "@/lib/supabase-storage";
 import type { FarmWorker } from "@/lib/storage";
+import { createRequestSequence } from "@/lib/request-sequence";
 
 type TeamRole = "manager" | "cashier" | "seller" | "storekeeper";
 interface TeamMember {
@@ -48,6 +49,7 @@ export default function FarmTeamScreen() {
   const [saving, setSaving] = useState(false);
   const [savingWorker, setSavingWorker] = useState(false);
   const [showArchivedWorkers, setShowArchivedWorkers] = useState(false);
+  const teamLoadRequest = useRef(createRequestSequence());
 
   const topPadding = Platform.OS === "web" ? 60 : insets.top + 8;
   const canAddManager = currentRole === "owner" || currentRole === "admin";
@@ -55,9 +57,12 @@ export default function FarmTeamScreen() {
   const archivedWorkers = workers.filter((worker) => !worker.is_active);
 
   const loadTeam = useCallback(async () => {
+    const requestId = teamLoadRequest.current.next();
+    setLoading(true);
+    setMembers([]);
+    setWorkers([]);
+    setCurrentRole("none");
     if (!activeFarm?.id) {
-      setMembers([]);
-      setWorkers([]);
       setLoading(false);
       return;
     }
@@ -66,18 +71,24 @@ export default function FarmTeamScreen() {
         farmTeamApi.list(activeFarm.id),
         getFarmWorkers(activeFarm.id, true),
       ]);
+      if (!teamLoadRequest.current.isCurrent(requestId)) return;
       setMembers(response.members || []);
       setWorkers(roster);
       setCurrentRole(response.currentRole || "none");
     } catch (error: any) {
-      Alert.alert("Unable to load team", error?.message || "Try again.");
+      if (teamLoadRequest.current.isCurrent(requestId)) {
+        Alert.alert("Unable to load team", error?.message || "Try again.");
+      }
     } finally {
-      setLoading(false);
+      if (teamLoadRequest.current.isCurrent(requestId)) setLoading(false);
     }
   }, [activeFarm?.id]);
 
   useEffect(() => {
-    loadTeam();
+    void loadTeam();
+    return () => {
+      teamLoadRequest.current.next();
+    };
   }, [loadTeam]);
 
   const handleCreate = async () => {

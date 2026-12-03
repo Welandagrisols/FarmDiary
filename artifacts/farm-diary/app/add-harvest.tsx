@@ -13,6 +13,7 @@ import { getSeasonBlocks } from "@/lib/storage";
 import { SEASON_SEED, getTemplate } from "@/constants/farmData";
 import { blockCropMeta } from "@/lib/season-crops";
 import { gradeFieldsForSave, parseKgField, validateGradeSplit } from "@/lib/harvest-grading";
+import { parseDecimalInput } from "@/lib/numeric-input";
 
 import * as Haptics from "expo-haptics";
 
@@ -108,8 +109,10 @@ export default function AddHarvestScreen() {
   const notesRef = useRef<TextInput>(null);
 
   const selectedUnit = cropMeta.harvestUnits.find((unit) => unit.key === unitKey) || cropMeta.harvestUnits[0];
-  const numQuantity = parseFloat(quantity) || 0;
-  const numKgPerUnit = selectedUnit?.key === "kg" ? 1 : parseFloat(kgPerUnit) || 0;
+  const parsedQuantity = parseDecimalInput(quantity);
+  const parsedKgPerUnit = selectedUnit?.key === "kg" ? 1 : parseDecimalInput(kgPerUnit);
+  const numQuantity = parsedQuantity ?? 0;
+  const numKgPerUnit = parsedKgPerUnit ?? 0;
   const weightRequired = Boolean(selectedUnit && selectedUnit.key !== "kg" && selectedUnit.defaultKg > 0);
   const totalKg = numKgPerUnit > 0 ? numQuantity * numKgPerUnit : 0;
   const todayDateKey = localDateKey(new Date());
@@ -132,7 +135,15 @@ export default function AddHarvestScreen() {
       && parsedHarvestDate.getMonth() === dateParts[1] - 1
       && parsedHarvestDate.getDate() === dateParts[2],
   );
-  const isValid = numQuantity > 0 && (!weightRequired || numKgPerUnit > 0) && isValidDate;
+  const unitWeightIsValid = selectedUnit?.key === "kg"
+    || !kgPerUnit.trim()
+    || (parsedKgPerUnit !== null && parsedKgPerUnit > 0);
+  const isValid = parsedQuantity !== null
+    && numQuantity > 0
+    && unitWeightIsValid
+    && (!weightRequired || numKgPerUnit > 0)
+    && Number.isFinite(totalKg)
+    && isValidDate;
   const gradeParts = { a: parseKgField(gradeAKg), b: parseKgField(gradeBKg), reject: parseKgField(rejectKg) };
 
   const handleUnitChange = (key: string) => {

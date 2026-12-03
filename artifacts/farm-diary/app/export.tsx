@@ -282,7 +282,7 @@ export default function ExportScreen() {
         <View style={styles.importNote}>
           <Ionicons name="alert-circle-outline" size={16} color={COLORS.amber} />
           <Text style={styles.importNoteText}>
-            Import adds records to the current farm and season. It does not delete existing data. Importing the same file twice will create duplicates.
+            Import adds records to the current farm and season without deleting existing data. Matching records already in this season are skipped.
           </Text>
         </View>
 

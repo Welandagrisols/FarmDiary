@@ -33,6 +33,8 @@ import { blockCropTemplate } from "@/lib/season-crops";
 import { buildSaleReceiptHtml } from "@/lib/sale-receipt";
 import { getSalesCapabilities, statusAfterCashierCheck } from "@/lib/sales-access";
 import { isNetworkError } from "@/lib/network-errors";
+import { parseDecimalInput } from "@/lib/numeric-input";
+import { createRequestSequence } from "@/lib/request-sequence";
 import { COUNTED_SALE_STATUSES, PENDING_SALE_STATUSES } from "@/lib/season-finance";
 import {
   approveSaleDiscount,
@@ -106,7 +108,7 @@ export default function SalesScreen() {
   const [commitments, setCommitments] = useState<BuyerCommitment[]>([]);
   const [commitmentsLoading, setCommitmentsLoading] = useState(false);
   const [commitmentsLookupFailed, setCommitmentsLookupFailed] = useState(false);
-  const commitmentLoadRequest = useRef(0);
+  const commitmentLoadRequest = useRef(createRequestSequence());
   const [losses, setLosses] = useState<StockLossRecord[]>([]);
   const [counts, setCounts] = useState<StockCountRecord[]>([]);
   const [issues, setIssues] = useState<StockIssueRecord[]>([]);
@@ -167,16 +169,21 @@ export default function SalesScreen() {
   }, [saleContextKey, unitPriceSource]);
 
   useEffect(() => () => {
-    commitmentLoadRequest.current += 1;
+    commitmentLoadRequest.current.next();
   }, []);
 
   const load = useCallback(async () => {
-    const requestId = ++commitmentLoadRequest.current;
+    const requestId = commitmentLoadRequest.current.next();
     if (!activeFarm?.id || !seasonId) {
       setCommitments([]);
       setCommitmentsLoading(false);
       setCommitmentsLookupFailed(false);
       setSales([]);
+      setLosses([]);
+      setCounts([]);
+      setIssues([]);
+      setRole("none");
+      setCurrentUserId("");
       setLoading(false);
       return;
     }
@@ -185,26 +192,28 @@ export default function SalesScreen() {
     setCommitmentsLookupFailed(false);
     void listCommitments(activeFarm.id)
       .then((rows) => {
-        if (commitmentLoadRequest.current === requestId) setCommitments(rows);
+        if (commitmentLoadRequest.current.isCurrent(requestId)) setCommitments(rows);
       })
       .catch((error) => {
         console.warn("[sales] Buyer commitment suggestions unavailable:", error);
-        if (commitmentLoadRequest.current === requestId) {
+        if (commitmentLoadRequest.current.isCurrent(requestId)) {
           setCommitments([]);
           setCommitmentsLookupFailed(true);
         }
       })
       .finally(() => {
-        if (commitmentLoadRequest.current === requestId) setCommitmentsLoading(false);
+        if (commitmentLoadRequest.current.isCurrent(requestId)) setCommitmentsLoading(false);
       });
     try {
       const [{ data: { user } }, farmRole] = await Promise.all([
         supabase.auth.getUser(),
         getFarmRole(activeFarm.id),
       ]);
+      if (!commitmentLoadRequest.current.isCurrent(requestId)) return;
       setCurrentUserId(user?.id || "");
       setRole(farmRole);
       const salesData = await getSales(activeFarm.id, seasonId);
+      if (!commitmentLoadRequest.current.isCurrent(requestId)) return;
       setSales(salesData);
       if (["admin", "owner", "manager", "storekeeper"].includes(farmRole)) {
         const [lossData, countData, issueData] = await Promise.all([
@@ -212,6 +221,7 @@ export default function SalesScreen() {
           getStockCounts(activeFarm.id, seasonId),
           getStockIssues(activeFarm.id, seasonId),
         ]);
+        if (!commitmentLoadRequest.current.isCurrent(requestId)) return;
         setLosses(lossData);
         setCounts(countData);
         setIssues(issueData);
@@ -221,11 +231,11 @@ export default function SalesScreen() {
         setIssues([]);
       }
     } catch (error: any) {
-      if (!isNetworkError(error)) {
+      if (commitmentLoadRequest.current.isCurrent(requestId) && !isNetworkError(error)) {
         Alert.alert("Could not load sales control", error?.message || "Check your connection and try again.");
       }
     } finally {
-      setLoading(false);
+      if (commitmentLoadRequest.current.isCurrent(requestId)) setLoading(false);
     }
   }, [activeFarm?.id, seasonId]);
 
@@ -233,11 +243,14 @@ export default function SalesScreen() {
     setLoading(true);
     void load();
     const refreshTimer = setInterval(() => { void load(); }, 15_000);
-    return () => clearInterval(refreshTimer);
+    return () => {
+      clearInterval(refreshTimer);
+      commitmentLoadRequest.current.next();
+    };
   }, [load, pendingCount]));
 
-  const subtotal = (Number(quantityKg) || 0) * (Number(unitPrice) || 0);
-  const discountValue = Number(discount) || 0;
+  const subtotal = (parseDecimalInput(quantityKg) ?? 0) * (parseDecimalInput(unitPrice) ?? 0);
+  const discountValue = discount.trim() ? parseDecimalInput(discount) ?? 0 : 0;
   const total = subtotal - discountValue;
 
   const todaySales = useMemo(
@@ -381,15 +394,16 @@ export default function SalesScreen() {
 
   const handleCreateSale = async () => {
     if (!activeFarm?.id || !seasonId) return;
-    const qty = Number(quantityKg);
-    const price = Number(unitPrice);
-    const discountAmount = Number(discount) || 0;
+    const qty = parseDecimalInput(quantityKg);
+    const price = parseDecimalInput(unitPrice);
+    const parsedDiscount = discount.trim() ? parseDecimalInput(discount) : 0;
+    const discountAmount = parsedDiscount ?? 0;
     if (!buyerName.trim()) { Alert.alert("Buyer required", "Enter the buyer’s name."); return; }
-    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) {
+    if (qty === null || qty <= 0 || price === null || price < 0) {
       Alert.alert("Check sale amount", "Enter a positive quantity and a valid price per kg.");
       return;
     }
-    if (!Number.isFinite(discountAmount) || discountAmount < 0 || discountAmount > qty * price) {
+    if (parsedDiscount === null || discountAmount < 0 || discountAmount > qty * price) {
       Alert.alert("Check discount", "Discount must be between zero and the sale subtotal.");
       return;
     }
@@ -530,8 +544,8 @@ export default function SalesScreen() {
 
   const handleRecordLoss = async () => {
     if (!activeFarm?.id || !seasonId) return;
-    const qty = Number(lossQuantity);
-    if (!qty || qty <= 0 || !lossReason.trim()) {
+    const qty = parseDecimalInput(lossQuantity);
+    if (qty === null || qty <= 0 || !lossReason.trim()) {
       Alert.alert("Complete loss details", "Enter a positive quantity and explain the loss.");
       return;
     }
@@ -546,8 +560,8 @@ export default function SalesScreen() {
 
   const handleRecordCount = async () => {
     if (!activeFarm?.id || !seasonId) return;
-    const qty = Number(countQuantity);
-    if (countQuantity === "" || !Number.isFinite(qty) || qty < 0) {
+    const qty = parseDecimalInput(countQuantity);
+    if (qty === null || qty < 0) {
       Alert.alert("Check stock count", "Enter the physical quantity in kg.");
       return;
     }
@@ -559,8 +573,8 @@ export default function SalesScreen() {
 
   const handleRequestIssue = async () => {
     if (!activeFarm?.id || !seasonId) return;
-    const qty = Number(issueQuantity);
-    if (!qty || qty <= 0 || !issuePurpose.trim()) {
+    const qty = parseDecimalInput(issueQuantity);
+    if (qty === null || qty <= 0 || !issuePurpose.trim()) {
       Alert.alert("Complete issue details", "Enter a positive quantity and the reason for issuing stock.");
       return;
     }
