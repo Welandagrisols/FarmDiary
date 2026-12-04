@@ -12,7 +12,7 @@
       "bundleIdentifier": "com.farmdiary"
     },
     "android": {
-      "package": "com.farmdiary",
+      "package": "com.farmdiary.test",
       "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#1B5E20",
@@ -66,8 +66,9 @@
     },
     "extra": {
       "eas": {
-        "projectId": "eda7ceee-0d43-4a6e-945e-37f315d2278c"
+        "projectId": "5f77fef5-6810-4371-9600-4d41d42ec265"
       }
-    }
+    },
+    "owner": "wesley12404"
   }
 }
