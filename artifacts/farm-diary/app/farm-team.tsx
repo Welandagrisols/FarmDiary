@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingBottom: 18 },
   backButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   refreshButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.primarySurface, alignItems: "center", justifyContent: "center" },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 22, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   subtitle: {
     fontFamily: "Manrope_400Regular",
     fontSize: 14,

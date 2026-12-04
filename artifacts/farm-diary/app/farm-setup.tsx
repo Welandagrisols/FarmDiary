@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingBottom: 12, paddingTop: 8,
     borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.cardBg,
   },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   content: { padding: 16, gap: 20, paddingBottom: 60 },
   section: { gap: 12 },
   sectionTitle: {

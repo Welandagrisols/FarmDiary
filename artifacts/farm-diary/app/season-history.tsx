@@ -133,7 +133,7 @@ export default function SeasonHistoryScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.cardBg },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   compareBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: COLORS.primarySurface, borderRadius: 14, paddingVertical: 13 },
   compareText: {
     fontFamily: "Manrope_700Bold",

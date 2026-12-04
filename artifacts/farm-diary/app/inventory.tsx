@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.borderLight,
     alignItems: "center", justifyContent: "center",
   },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 22, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   addBtn: {
     width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.primary,
     alignItems: "center", justifyContent: "center",
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   remainingBox: { alignItems: "flex-end", gap: 0 },
   remainingValue: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 24,
+    fontSize: 34,
     letterSpacing: -0.5,
     fontVariant: ["tabular-nums"],
   },

@@ -16,6 +16,18 @@ export interface OfflineMutationResult<T> {
   record: T | null;
 }
 
+export async function enqueueOfflineWrite(
+  enqueue: () => Promise<void>,
+  updateCache: () => Promise<unknown>,
+): Promise<void> {
+  await enqueue();
+  try {
+    await updateCache();
+  } catch (error) {
+    console.warn("[offline] Cache refresh failed after queuing a write:", error);
+  }
+}
+
 export function applyOfflineMutation<T extends { id?: string }>(
   rows: T[],
   operation: OfflineOperation,

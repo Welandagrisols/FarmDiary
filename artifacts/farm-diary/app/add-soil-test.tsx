@@ -195,7 +195,7 @@ export default function AddSoilTestScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   label: {
     fontFamily: "Manrope_700Bold",
     fontSize: 15,

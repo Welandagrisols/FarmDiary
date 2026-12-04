@@ -407,7 +407,7 @@ export default function SeasonReportScreen() {
 const rpt = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.cardBg },
-  headerTitle: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
+  headerTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   scroll: { padding: 16, gap: 6 },
   hero: {
     backgroundColor: COLORS.ink,
@@ -467,7 +467,7 @@ const rpt = StyleSheet.create({
     color: COLORS.textSecondary,
     marginBottom: 2,
   },
-  plValue: { fontFamily: "Manrope_700Bold", fontSize: 28, letterSpacing: -0.5 },
+  plValue: { fontFamily: "Manrope_700Bold", fontSize: 34, letterSpacing: -0.5 },
   marginBadge: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   marginText: {
     fontFamily: "Manrope_700Bold",
@@ -515,7 +515,7 @@ const rpt = StyleSheet.create({
   },
   harvestRevValue: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 28,
+    fontSize: 34,
     color: COLORS.text,
     letterSpacing: -0.5,
     fontVariant: ["tabular-nums"],
@@ -544,7 +544,7 @@ const rpt = StyleSheet.create({
     color: COLORS.primary,
   },
   completionRow: { flexDirection: "row", alignItems: "center", gap: 14 },
-  completionPct: { fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.primary, minWidth: 68 },
+  completionPct: { fontFamily: "Manrope_700Bold", fontSize: 34, color: COLORS.primary, minWidth: 68 },
   completionNote: {
     fontFamily: "Manrope_400Regular",
     fontSize: 13,

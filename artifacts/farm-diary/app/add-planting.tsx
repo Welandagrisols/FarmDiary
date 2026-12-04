@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 14,
   },
-  headerTitle: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
+  headerTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   content: { paddingHorizontal: 18, gap: 14 },
   cropName: { fontFamily: "Manrope_700Bold", fontSize: 20, color: COLORS.text, marginTop: 8 },
   instructions: { fontFamily: "Manrope_400Regular", fontSize: 14, lineHeight: 21, color: COLORS.textSecondary },

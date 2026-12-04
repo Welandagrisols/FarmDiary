@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: COLORS.border,
   },
   headerTitle: { flex: 1 },
-  titleText: { fontFamily: "Manrope_700Bold", fontSize: 20, color: COLORS.text },
+  titleText: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   subtitleText: {
     fontFamily: "Manrope_400Regular",
     fontSize: 13,

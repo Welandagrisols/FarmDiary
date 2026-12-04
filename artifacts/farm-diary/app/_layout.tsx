@@ -47,13 +47,13 @@ function RootLayoutNav() {
       <Stack.Screen name="harvest" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="add-harvest" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="export" options={{ headerShown: false, presentation: "modal" }} />
-      <Stack.Screen name="sales" options={{ title: "Sales" }} />
+      <Stack.Screen name="sales" options={{ headerShown: false }} />
       <Stack.Screen name="buyer-commitments" options={{ headerShown: false }} />
       <Stack.Screen name="block-targets" options={{ headerShown: false }} />
-      <Stack.Screen name="farm-team" options={{ title: "Farm Team" }} />
-      <Stack.Screen name="personal-expenses" options={{ title: "Personal Expenses" }} />
-      <Stack.Screen name="add-personal-expense" options={{ title: "Add Expense" }} />
-      <Stack.Screen name="admin" options={{ title: "Admin" }} />
+      <Stack.Screen name="farm-team" options={{ headerShown: false }} />
+      <Stack.Screen name="personal-expenses" options={{ headerShown: false }} />
+      <Stack.Screen name="add-personal-expense" options={{ headerShown: false }} />
+      <Stack.Screen name="admin" options={{ headerShown: false }} />
       <Stack.Screen name="soil" options={{ headerShown: false }} />
       <Stack.Screen name="add-soil-test" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="soil-result" options={{ headerShown: false }} />

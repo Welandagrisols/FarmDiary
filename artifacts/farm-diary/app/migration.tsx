@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   centered: { flex: 1, backgroundColor: COLORS.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 },
   scroll: { padding: 24, alignItems: "center", gap: 20, paddingBottom: 60 },
   iconCircle: { width: 88, height: 88, borderRadius: 44, backgroundColor: COLORS.primarySurface, alignItems: "center", justifyContent: "center", marginBottom: 4 },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 24, color: COLORS.text, textAlign: "center" },
+  title: { fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text, textAlign: "center" },
   subtitle: {
     fontFamily: "Manrope_400Regular",
     fontSize: 15,
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: "Manrope_600SemiBold",
-    fontSize: 15,
+    fontSize: 17,
     color: COLORS.textSecondary,
     marginBottom: 4,
   },

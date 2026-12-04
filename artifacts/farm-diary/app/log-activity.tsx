@@ -2041,7 +2041,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.borderLight,
     alignItems: "center", justifyContent: "center",
   },
-  headerTitle: { fontFamily: "Manrope_700Bold", fontSize: 17, color: COLORS.text },
+  headerTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   stepIndicator: { backgroundColor: COLORS.primarySurface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   stepText: {
     fontFamily: "Manrope_600SemiBold",

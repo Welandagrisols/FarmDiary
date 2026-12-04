@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     letterSpacing: 1,
   },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 28, color: COLORS.text, letterSpacing: -0.5 },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text, letterSpacing: -0.5 },
   subtitle: {
     fontFamily: "Manrope_400Regular",
     fontSize: 14,
@@ -635,7 +635,7 @@ const styles = StyleSheet.create({
   statCardWarn: { backgroundColor: COLORS.amberLight },
   statValue: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 22,
+    fontSize: 34,
     color: COLORS.primary,
     letterSpacing: -0.5,
     fontVariant: ["tabular-nums"],

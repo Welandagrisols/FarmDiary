@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { applyOfflineMutation, applyPendingMutations, OfflineOperation, OfflineScope } from "./offline-mutations";
+import { applyOfflineMutation, applyPendingMutations, enqueueOfflineWrite, OfflineOperation, OfflineScope } from "./offline-mutations";
 import { isNetworkError } from "./network-errors";
 import { supabase } from "./supabase";
 import { assignUnownedQueueItems, queueItemsForUser } from "./offline-queue-owner";
@@ -238,8 +238,13 @@ export async function withWrite<T>(
     const { data: { session } } = await supabase.auth.getSession();
     const userId = session?.user.id;
     if (!userId) throw new Error("Sign in again before saving offline farm data.");
-    await enqueue({ table, operation, data, user_id: userId });
-    const optimisticRecord = await updateCacheAfterWrite(table, operation, data);
+    let optimisticRecord: any | null = null;
+    await enqueueOfflineWrite(
+      () => enqueue({ table, operation, data, user_id: userId }),
+      async () => {
+        optimisticRecord = await updateCacheAfterWrite(table, operation, data);
+      },
+    );
     if (operation === "insert") return data as T;
     if (operation === "update") return (optimisticRecord ?? data) as T;
     return undefined as T;

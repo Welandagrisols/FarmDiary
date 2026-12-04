@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingBottom: 12, paddingTop: 8,
     borderBottomWidth: 1, borderBottomColor: COLORS.border,
   },
-  headerTitle: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
+  headerTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   addBtn: {
     width: 36, height: 36, borderRadius: 18,
     backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center",
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   },
   summaryRevenue: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 28,
+    fontSize: 34,
     color: COLORS.white,
     letterSpacing: -0.5,
     fontVariant: ["tabular-nums"],

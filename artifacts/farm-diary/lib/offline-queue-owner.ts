@@ -6,7 +6,7 @@ export function queueItemsForUser<T extends QueueOwner>(
   items: readonly T[],
   userId: string,
 ): T[] {
-  return items.filter((item) => !item.user_id || item.user_id === userId);
+  return items.filter((item) => item.user_id === userId);
 }
 
 export function assignUnownedQueueItems<T extends QueueOwner>(

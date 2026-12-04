@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.borderLight, alignItems: "center", justifyContent: "center" },
-  screenTitle: { fontFamily: "Manrope_700Bold", fontSize: 24, color: COLORS.text, letterSpacing: -0.5 },
+  screenTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text, letterSpacing: -0.5 },
   screenSubtitle: {
     fontFamily: "Manrope_400Regular",
     fontSize: 14,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   },
   totalValue: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 24,
+    fontSize: 34,
     color: COLORS.white,
     letterSpacing: -0.5,
     fontVariant: ["tabular-nums"],

@@ -181,7 +181,7 @@ export default function AddCostScreen() {
   );
 }
 
-const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: COLORS.cardBg }, header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, paddingTop: 8, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight }, closeBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.borderLight, alignItems: "center", justifyContent: "center" }, headerTitle: { fontFamily: "Manrope_700Bold", fontSize: 17, color: COLORS.text }, scroll: { flex: 1 }, scrollContent: { padding: 16, gap: 0 }, field: { marginBottom: 16, gap: 6 }, fieldLabel: {
+const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: COLORS.cardBg }, header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, paddingTop: 8, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight }, closeBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.borderLight, alignItems: "center", justifyContent: "center" }, headerTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text }, scroll: { flex: 1 }, scrollContent: { padding: 16, gap: 0 }, field: { marginBottom: 16, gap: 6 }, fieldLabel: {
     fontFamily: "Manrope_600SemiBold",
     fontSize: 14,
     color: COLORS.text,

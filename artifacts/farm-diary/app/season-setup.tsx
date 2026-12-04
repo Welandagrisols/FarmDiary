@@ -888,7 +888,7 @@ const styles = StyleSheet.create({
     width: 36, height: 36, borderRadius: 18,
     backgroundColor: COLORS.borderLight, alignItems: "center", justifyContent: "center",
   },
-  headerTitle: { fontFamily: "Manrope_700Bold", fontSize: 17, color: COLORS.text },
+  headerTitle: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   stepBadge: {
     backgroundColor: COLORS.primarySurface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
   },
@@ -1047,7 +1047,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.amberLight,
   },
   soilNoticeText: { flex: 1, fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, color: COLORS.amberDark },
-  soilRowWarning: { fontFamily: "Manrope_400Regular", fontSize: 11, lineHeight: 16, color: COLORS.amberDark },
+  soilRowWarning: { fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 18, color: COLORS.amberDark },
   toggleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   toggleSwitch: {
     width: 48, height: 28, borderRadius: 14, backgroundColor: COLORS.borderLight,

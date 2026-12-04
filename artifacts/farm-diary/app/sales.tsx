@@ -37,6 +37,12 @@ import { parseDecimalInput } from "@/lib/numeric-input";
 import { createRequestSequence } from "@/lib/request-sequence";
 import { COUNTED_SALE_STATUSES, PENDING_SALE_STATUSES } from "@/lib/season-finance";
 import {
+  calculateStockReconciliation,
+  requiresBlockSelection,
+  resolveSaleProductName,
+  uniqueProductNames,
+} from "@/lib/stock-reconciliation";
+import {
   approveSaleDiscount,
   approveSaleVoid,
   approveStockIssue,
@@ -128,6 +134,7 @@ export default function SalesScreen() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("mpesa");
   const [paymentReference, setPaymentReference] = useState("");
   const [saleBlockId, setSaleBlockId] = useState<string | null>(null);
+  const [stockProductName, setStockProductName] = useState("");
 
   const [lossQuantity, setLossQuantity] = useState("");
   const [lossReason, setLossReason] = useState("");
@@ -141,12 +148,36 @@ export default function SalesScreen() {
   const saleContextKey = `${activeFarm?.id ?? ""}:${seasonId ?? ""}`;
   const previousSaleContextKey = useRef(saleContextKey);
   const seasonBlocks = useMemo(() => getSeasonBlocks(activeSeason), [activeSeason]);
-  const productName = activeFarm?.crop_type || "Farm produce";
-  const resolvedSaleBlockId = saleBlockId ?? (seasonBlocks.length === 1 ? seasonBlocks[0].id : null);
+  const farmProductFallback = activeFarm?.crop_type || "Farm produce";
   const cropOfBlock = useCallback((blockId: string) => {
     const block = seasonBlocks.find((item) => item.id === blockId);
     return activeSeason && block ? blockCropTemplate(activeSeason, block).cropType : null;
   }, [activeSeason, seasonBlocks]);
+  const blockProductNames = useMemo(
+    () => Object.fromEntries(seasonBlocks.map((block) => [block.id, cropOfBlock(block.id) || farmProductFallback])),
+    [cropOfBlock, farmProductFallback, seasonBlocks],
+  );
+  const seasonProductNames = useMemo(
+    () => uniqueProductNames(Object.values(blockProductNames)),
+    [blockProductNames],
+  );
+  const stockProductOptions = useMemo(
+    () => uniqueProductNames([...seasonProductNames, farmProductFallback], farmProductFallback),
+    [farmProductFallback, seasonProductNames],
+  );
+  const selectedStockProduct = stockProductOptions.includes(stockProductName)
+    ? stockProductName
+    : stockProductOptions[0] || farmProductFallback;
+  const resolvedSaleBlockId = saleBlockId && seasonBlocks.some((block) => block.id === saleBlockId)
+    ? saleBlockId
+    : seasonBlocks.length === 1 ? seasonBlocks[0].id : null;
+  const productName = resolveSaleProductName(
+    resolvedSaleBlockId,
+    blockProductNames,
+    seasonProductNames,
+    farmProductFallback,
+  );
+  const mustSelectSaleBlock = requiresBlockSelection(seasonProductNames);
   const {
     canViewStock,
     canConfirmSales,
@@ -162,6 +193,7 @@ export default function SalesScreen() {
   useEffect(() => {
     if (previousSaleContextKey.current === saleContextKey) return;
     previousSaleContextKey.current = saleContextKey;
+    setSaleBlockId(null);
     if (unitPriceSource === "commitment") {
       setUnitPrice("");
       setUnitPriceSource("empty");
@@ -261,12 +293,6 @@ export default function SalesScreen() {
     () => todaySales.filter((sale) => COUNTED_SALE_STATUSES.includes(sale.status)),
     [todaySales],
   );
-  const todayPendingSalesKg = useMemo(
-    () => todaySales
-      .filter((sale) => PENDING_SALE_STATUSES.includes(sale.status))
-      .reduce((sum, sale) => sum + (Number(sale.quantity_kg) || 0), 0),
-    [todaySales],
-  );
   const myPendingSales = useMemo(
     () => sales.filter((sale) =>
       sale.seller_id === currentUserId && PENDING_SALE_STATUSES.includes(sale.status)
@@ -288,7 +314,8 @@ export default function SalesScreen() {
   }, [sales]);
   const isWalkInBuyer = buyerName.trim().toLocaleLowerCase() === WALK_IN_BUYER.toLocaleLowerCase();
   const commitmentSuggestion = useMemo(() => {
-    if (!buyerName.trim() || isWalkInBuyer || !seasonId || commitmentsLoading || commitmentsLookupFailed) {
+    if (!buyerName.trim() || isWalkInBuyer || !seasonId || commitmentsLoading || commitmentsLookupFailed
+      || (mustSelectSaleBlock && !resolvedSaleBlockId)) {
       return null;
     }
     return commitmentSuggestionForSale(
@@ -310,6 +337,7 @@ export default function SalesScreen() {
     commitmentsLookupFailed,
     cropOfBlock,
     isWalkInBuyer,
+    mustSelectSaleBlock,
     productName,
     resolvedSaleBlockId,
     sales,
@@ -349,51 +377,52 @@ export default function SalesScreen() {
     [sales],
   );
   const visibleSales = showAllSales ? orderedSales : orderedSales.slice(0, 3);
-  const seasonHarvestKg = useMemo(
-    () => harvestRecords
-      .filter((record) => record.farm_id === activeFarm?.id && record.season_id === seasonId)
-      .reduce((sum, record) => sum + (Number(record.total_kg) || 0), 0),
-    [harvestRecords, activeFarm?.id, seasonId],
-  );
-  const todayHarvestKg = useMemo(
-    () => harvestRecords
-      .filter((record) => record.farm_id === activeFarm?.id && record.season_id === seasonId
-        && localDateKey(new Date(record.harvest_date)) === todayKey())
-      .reduce((sum, record) => sum + (Number(record.total_kg) || 0), 0),
-    [harvestRecords, activeFarm?.id, seasonId],
-  );
-  const soldKg = useMemo(
-    () => sales.filter((sale) => COUNTED_SALE_STATUSES.includes(sale.status))
-      .reduce((sum, sale) => sum + (Number(sale.quantity_kg) || 0), 0),
-    [sales],
-  );
-  const pendingPosKg = useMemo(
-    () => sales.filter((sale) => PENDING_SALE_STATUSES.includes(sale.status))
-      .reduce((sum, sale) => sum + (Number(sale.quantity_kg) || 0), 0),
-    [sales],
-  );
-  const lostKg = useMemo(
-    () => losses.reduce((sum, loss) => sum + (Number(loss.quantity_kg) || 0), 0),
-    [losses],
-  );
-  const todayLostKg = useMemo(
-    () => losses.filter((loss) => loss.loss_date === todayKey())
-      .reduce((sum, loss) => sum + (Number(loss.quantity_kg) || 0), 0),
-    [losses],
-  );
-  const issuedKg = useMemo(
-    () => issues.filter((issue) => issue.status === "confirmed")
-      .reduce((sum, issue) => sum + (Number(issue.quantity_kg) || 0), 0),
-    [issues],
-  );
-  const expectedStockKg = seasonHarvestKg - soldKg - lostKg - issuedKg;
-  const latestConfirmedCount = counts.find((count) => count.status === "confirmed" && count.product_name === productName);
-  const stockVariance = latestConfirmedCount ? expectedStockKg - Number(latestConfirmedCount.quantity_kg) : null;
+  const stockReconciliation = useMemo(() => calculateStockReconciliation({
+    productName: selectedStockProduct,
+    fallbackProductName: farmProductFallback,
+    blockProductNames,
+    harvest: harvestRecords.filter((record) =>
+      record.farm_id === activeFarm?.id && record.season_id === seasonId
+    ),
+    sales,
+    losses,
+    issues,
+    counts,
+    today,
+  }), [
+    activeFarm?.id,
+    blockProductNames,
+    counts,
+    farmProductFallback,
+    harvestRecords,
+    issues,
+    losses,
+    sales,
+    seasonId,
+    selectedStockProduct,
+    today,
+  ]);
+  const {
+    harvestedKg: seasonHarvestKg,
+    todayHarvestedKg: todayHarvestKg,
+    soldKg,
+    pendingPosKg,
+    lostKg,
+    todayLostKg,
+    issuedKg,
+    expectedStockKg,
+    latestConfirmedCount,
+    stockVarianceKg: stockVariance,
+  } = stockReconciliation;
   const todayRevenue = todayClosedSales
     .reduce((sum, sale) => sum + (Number(sale.total_kes) || 0), 0);
 
   const handleCreateSale = async () => {
     if (!activeFarm?.id || !seasonId) return;
+    if (mustSelectSaleBlock && !resolvedSaleBlockId) {
+      Alert.alert("Choose a crop block", "Select the planting block for this sale so it is recorded against the correct crop.");
+      return;
+    }
     const qty = parseDecimalInput(quantityKg);
     const price = parseDecimalInput(unitPrice);
     const parsedDiscount = discount.trim() ? parseDecimalInput(discount) : 0;
@@ -550,7 +579,7 @@ export default function SalesScreen() {
       return;
     }
     const saved = await runStockAction(() => recordStockLoss({
-      farmId: activeFarm.id!, seasonId, productName, quantityKg: qty, reason: lossReason,
+      farmId: activeFarm.id!, seasonId, productName: selectedStockProduct, quantityKg: qty, reason: lossReason,
     }), "Loss added to the stock ledger.");
     if (saved) {
       setLossQuantity("");
@@ -566,7 +595,7 @@ export default function SalesScreen() {
       return;
     }
     const saved = await runStockAction(() => recordStockCount({
-      farmId: activeFarm.id!, seasonId, productName, quantityKg: qty,
+      farmId: activeFarm.id!, seasonId, productName: selectedStockProduct, quantityKg: qty,
     }), "Count saved. A different team member must confirm it.");
     if (saved) setCountQuantity("");
   };
@@ -579,7 +608,7 @@ export default function SalesScreen() {
       return;
     }
     const saved = await runStockAction(() => requestStockIssue({
-      farmId: activeFarm.id!, seasonId, productName, quantityKg: qty, purpose: issuePurpose,
+      farmId: activeFarm.id!, seasonId, productName: selectedStockProduct, quantityKg: qty, purpose: issuePurpose,
     }), "Issue request sent for manager approval.");
     if (saved) {
       setIssueQuantity("");
@@ -707,24 +736,35 @@ export default function SalesScreen() {
               <SyncBadge />
               {seasonBlocks.length > 1 ? (
                 <>
-                  <Text style={styles.fieldLabel}>Planting block (optional)</Text>
+                  <Text style={styles.fieldLabel}>
+                    Planting block{mustSelectSaleBlock ? "" : " (optional)"}
+                  </Text>
                   <View style={styles.chipRow}>
-                    <Pressable
-                      style={[styles.chip, saleBlockId === null && styles.chipActive]}
-                      onPress={() => handleSaleBlockChange(null)}
-                    >
-                      <Text style={[styles.chipText, saleBlockId === null && styles.chipTextActive]}>All blocks</Text>
-                    </Pressable>
+                    {!mustSelectSaleBlock ? (
+                      <Pressable
+                        style={[styles.chip, saleBlockId === null && styles.chipActive]}
+                        onPress={() => handleSaleBlockChange(null)}
+                      >
+                        <Text style={[styles.chipText, saleBlockId === null && styles.chipTextActive]}>All blocks</Text>
+                      </Pressable>
+                    ) : null}
                     {seasonBlocks.map((block) => (
                       <Pressable
                         key={block.id}
                         style={[styles.chip, saleBlockId === block.id && styles.chipActive]}
                         onPress={() => handleSaleBlockChange(block.id)}
                       >
-                        <Text style={[styles.chipText, saleBlockId === block.id && styles.chipTextActive]}>{block.name}</Text>
+                        <Text style={[styles.chipText, saleBlockId === block.id && styles.chipTextActive]}>
+                          {mustSelectSaleBlock ? `${block.name} · ${cropOfBlock(block.id)}` : block.name}
+                        </Text>
                       </Pressable>
                     ))}
                   </View>
+                  {mustSelectSaleBlock && !resolvedSaleBlockId ? (
+                    <Text style={styles.smallNote}>
+                      This crop cycle has more than one crop. Choose its block before entering the sale.
+                    </Text>
+                  ) : null}
                 </>
               ) : null}
               <Text style={styles.fieldLabel}>Buyer</Text>
@@ -1048,8 +1088,28 @@ export default function SalesScreen() {
                 <Text style={styles.cardTitle}>Season-to-date stock reconciliation</Text>
                 <Ionicons name="scale-outline" size={20} color={COLORS.primary} />
               </View>
+              {stockProductOptions.length > 1 ? (
+                <View>
+                  <Text style={styles.fieldLabel}>Crop / product</Text>
+                  <View style={styles.chipRow}>
+                    {stockProductOptions.map((name) => (
+                      <Pressable
+                        key={name}
+                        style={[styles.chip, selectedStockProduct === name && styles.chipActive]}
+                        onPress={() => setStockProductName(name)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: selectedStockProduct === name }}
+                      >
+                        <Text style={[styles.chipText, selectedStockProduct === name && styles.chipTextActive]}>
+                          {name}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
               <Text style={styles.helperTextLeft}>
-                {productName}: harvested − sales − recorded loss − confirmed issues − counted stock should equal 0 kg.
+                {selectedStockProduct}: harvested − sales − recorded loss − confirmed issues − counted stock should equal 0 kg.
               </Text>
               <MetricRow label="Harvested" value={`${seasonHarvestKg.toFixed(1)} kg`} />
               <MetricRow label="Sales confirmed at POS" value={`${soldKg.toFixed(1)} kg`} />
@@ -1068,7 +1128,7 @@ export default function SalesScreen() {
               <View style={styles.dailySummary}>
                 <Text style={styles.dailySummaryTitle}>Today’s movement</Text>
                 <Text style={styles.smallNote}>
-                  Harvested {todayHarvestKg.toFixed(1)} kg · sold {todayClosedSales.reduce((sum, sale) => sum + Number(sale.quantity_kg || 0), 0).toFixed(1)} kg · awaiting POS {todayPendingSalesKg.toFixed(1)} kg · loss {todayLostKg.toFixed(1)} kg · {todayClosedSales.length} closed sale{todayClosedSales.length === 1 ? "" : "s"} · {formatKES(todayRevenue)}
+                  Harvested {todayHarvestKg.toFixed(1)} kg · sold {stockReconciliation.todaySoldKg.toFixed(1)} kg · awaiting POS {stockReconciliation.todayPendingPosKg.toFixed(1)} kg · loss {todayLostKg.toFixed(1)} kg · {stockReconciliation.todaySalesCount} closed sale{stockReconciliation.todaySalesCount === 1 ? "" : "s"} · {formatKES(stockReconciliation.todaySalesKes)}
                 </Text>
               </View>
             </View>
@@ -1201,7 +1261,7 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 10, backgroundColor: COLORS.background },
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 14 },
   backButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 21, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   subtitle: {
     fontFamily: "Manrope_400Regular",
     fontSize: 12,
@@ -1233,9 +1293,9 @@ const styles = StyleSheet.create({
   commitmentSuggestionValue: { fontFamily: "Manrope_700Bold", fontSize: 13, color: COLORS.text },
   commitmentSuggestionPrice: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
   commitmentSuggestionText: { fontFamily: "Manrope_600SemiBold", fontSize: 12, color: COLORS.text },
-  commitmentSuggestionNote: { fontFamily: "Manrope_400Regular", fontSize: 11, lineHeight: 15, color: COLORS.textSecondary },
+  commitmentSuggestionNote: { fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 18, color: COLORS.textSecondary },
   useAgreedPriceButton: { minHeight: 36, justifyContent: "center", paddingHorizontal: 10, borderRadius: 9, backgroundColor: COLORS.primary },
-  useAgreedPriceText: { fontFamily: "Manrope_700Bold", fontSize: 11, color: COLORS.white },
+  useAgreedPriceText: { fontFamily: "Manrope_700Bold", fontSize: 13, color: COLORS.white },
   tab: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, paddingHorizontal: 4 },
   tabActive: {
     backgroundColor: COLORS.ink,
@@ -1277,7 +1337,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 16,
+    fontSize: 17,
     color: COLORS.text,
   },
   helperText: {

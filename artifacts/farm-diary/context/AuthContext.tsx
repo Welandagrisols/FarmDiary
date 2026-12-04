@@ -22,25 +22,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
+    let authEventVersion = 0;
+
+    const publishSession = async (nextSession: Session | null, version: number) => {
+      const nextUser = nextSession?.user ?? null;
+      if (nextUser) {
+        try {
+          await assignUnownedQueueItemsToUser(nextUser.id);
+        } catch (error) {
+          console.warn("[auth] Could not assign older offline actions to this account:", error);
+        }
+      }
+      if (!isMounted || version !== authEventVersion) return;
+      setSession(nextSession);
+      setUser(nextUser);
+      setIsLoading(false);
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      authEventVersion += 1;
+      void publishSession(nextSession, authEventVersion);
+    });
+
     supabase.auth.getSession()
       .then(({ data: { session } }) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setIsLoading(false);
+        if (authEventVersion === 0) void publishSession(session, 0);
       })
       .catch((err) => {
         console.warn("[auth] session restore failed:", err);
-        setSession(null);
-        setUser(null);
-        setIsLoading(false);
+        if (isMounted && authEventVersion === 0) {
+          setSession(null);
+          setUser(null);
+          setIsLoading(false);
+        }
       });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-    });
-
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signIn = useCallback(async (email: string, password: string): Promise<{ error: string | null }> => {
@@ -49,6 +70,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password,
     });
     if (error) return { error: error.message };
+    try {
+      await assignUnownedQueueItemsToUser(data.user.id);
+    } catch (assignmentError) {
+      console.warn("[auth] Could not assign older offline actions after sign-in:", assignmentError);
+    }
     setSession(data.session);
     setUser(data.user);
     return { error: null };

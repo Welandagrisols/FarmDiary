@@ -89,7 +89,7 @@ export default function FarmPickerScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: { paddingHorizontal: 16, paddingBottom: 14, gap: 4 },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 28, color: COLORS.text },
+  title: { fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   subtitle: {
     fontFamily: "Manrope_400Regular",
     fontSize: 14,

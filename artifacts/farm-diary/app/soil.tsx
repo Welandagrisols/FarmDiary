@@ -134,11 +134,11 @@ export default function SoilListScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontFamily: "Manrope_700Bold", fontSize: 20, color: COLORS.text },
+  title: { flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 32, color: COLORS.text },
   scanBtn: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: COLORS.primary, borderRadius: 14, padding: 16 },
   scanTitle: {
     fontFamily: "Manrope_700Bold",
-    fontSize: 16,
+    fontSize: 17,
     color: COLORS.white,
   },
   scanSub: {

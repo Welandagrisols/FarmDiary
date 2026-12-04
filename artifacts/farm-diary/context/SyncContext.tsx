@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { Alert, AppState } from "react-native";
 import { supabase } from "@/lib/supabase";
 import {
-  getQueue,
   getQueueForUser,
   removeFromQueue,
   incrementRetry,
@@ -111,7 +110,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       console.warn("[sync] Queue processing failed:", error);
       setStatus("error");
       try {
-        setPendingCount((await getQueue()).length);
+        setPendingCount((await getQueueForUser(user.id)).length);
       } catch (queueError) {
         console.warn("[sync] Could not count saved offline actions:", queueError);
       }
