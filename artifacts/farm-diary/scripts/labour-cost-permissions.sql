@@ -1,9 +1,21 @@
 -- Keep crew and work details open to farm staff while restricting financial
 -- labour records to admins, owners, and managers. Requires the existing
--- public.get_farm_role(p_farm_id) function used by Farm Diary.
+-- public.get_farm_role(p_farm_id) function and costs.activity_log_id.
 --
 -- Additive and idempotent. Apply to Supabase after confirming the role function
--- and the public.activity_logs / public.costs tables are present.
+-- and the public.activity_logs / public.costs tables are present, and after
+-- scripts/activity-cost-links.sql.
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'costs' AND column_name = 'activity_log_id'
+  ) THEN
+    RAISE EXCEPTION 'Apply scripts/activity-cost-links.sql before this labour-cost guard.';
+  END IF;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.guard_manager_labour_cost_writes()
 RETURNS trigger
@@ -57,6 +69,31 @@ BEGIN
         OR NEW.days_worked IS NOT NULL
         OR NEW.rate_per_worker_per_day IS NOT NULL;
       needs_manager := old_is_labour OR new_is_labour;
+
+      -- Linking or unlinking provenance does not alter the cost itself. Permit
+      -- that single-field change, but keep every other labour-row update
+      -- manager-only. A new link must point to the same farm, season, date,
+      -- and block so it cannot associate costs across records.
+      IF needs_manager
+        AND (OLD.activity_log_id IS NULL OR NEW.activity_log_id IS NULL)
+        AND (to_jsonb(NEW) - 'activity_log_id') = (to_jsonb(OLD) - 'activity_log_id')
+        AND NEW.activity_log_id IS DISTINCT FROM OLD.activity_log_id
+      THEN
+        IF NEW.activity_log_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1
+          FROM public.activity_logs a
+          WHERE a.id = NEW.activity_log_id
+            AND a.farm_id = NEW.farm_id
+            AND a.season_id = NEW.season_id
+            AND a.actual_date = NEW.cost_date
+            AND a.section_id IS NOT DISTINCT FROM NEW.section_id
+        ) THEN
+          RAISE EXCEPTION USING
+            ERRCODE = '23514',
+            MESSAGE = 'A cost can only link to an activity in the same farm, season, date, and block.';
+        END IF;
+        needs_manager := FALSE;
+      END IF;
     ELSE
       target_farm_id := OLD.farm_id;
       needs_manager :=
