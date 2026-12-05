@@ -63,3 +63,12 @@ test("sale receipt escapes buyer and farm text rather than treating it as markup
   assert.ok(html.includes("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; Market"));
   assert.ok(!html.includes("<script>alert"));
 });
+
+test("sale receipt text stays at a readable print size", () => {
+  const html = buildSaleReceiptHtml(sale, "Kijiji Farm");
+  const sizes = [...html.matchAll(/font(?:-size)?\s*:\s*(\d+(?:\.\d+)?)px/gi)]
+    .map((match) => Number(match[1]));
+
+  assert.ok(sizes.length > 0, "receipt should define print font sizes");
+  assert.ok(Math.min(...sizes) >= 12, `smallest print font should be at least 12px, got ${Math.min(...sizes)}px`);
+});

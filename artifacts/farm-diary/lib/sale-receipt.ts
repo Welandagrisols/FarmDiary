@@ -42,12 +42,12 @@ export function buildSaleReceiptHtml(sale: SaleRecord, farmName: string): string
     <style>
       @page { margin: 4mm; }
       * { box-sizing: border-box; }
-      body { width: 100%; margin: 0; padding: 0; color: #17221b; font: 12px Arial, sans-serif; }
+      body { width: 100%; margin: 0; padding: 0; color: #17221b; font: 13px Arial, sans-serif; }
       main { width: 100%; max-width: 72mm; margin: 0 auto; }
       h1 { margin: 0 0 3px; text-align: center; font-size: 19px; }
       .farm { margin: 0 0 10px; text-align: center; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
       .center { text-align: center; }
-      .muted { color: #4b5d50; font-size: 10px; }
+      .muted { color: #4b5d50; font-size: 12px; }
       .status { margin: 9px 0; padding: 6px; border: 1px solid #314f38; text-align: center; font-weight: 700; }
       .rule { margin: 8px 0; border: 0; border-top: 1px dashed #738277; }
       .row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
@@ -55,7 +55,7 @@ export function buildSaleReceiptHtml(sale: SaleRecord, farmName: string): string
       .row span:last-child { text-align: right; overflow-wrap: anywhere; }
       .total { margin-top: 4px; padding-top: 7px; border-top: 1px solid #17221b; font-size: 15px; font-weight: 700; }
       .value { margin: 3px 0; overflow-wrap: anywhere; }
-      footer { margin-top: 12px; text-align: center; font-size: 10px; line-height: 1.5; }
+      footer { margin-top: 12px; text-align: center; font-size: 12px; line-height: 1.5; }
     </style>
   </head>
   <body>
