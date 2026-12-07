@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useState } from "react";
 import {
   View,
@@ -29,7 +30,7 @@ export default function AddPersonalExpenseScreen() {
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [subcategory, setSubcategory] = useState(PERSONAL_EXPENSE_CATEGORIES[CATEGORIES[0]][0]);
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localDateISO());
   const [amount, setAmount] = useState("");
   const [visitorName, setVisitorName] = useState("");
   const [visitorRole, setVisitorRole] = useState(VISITOR_ROLES[0]);

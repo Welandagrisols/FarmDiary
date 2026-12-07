@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useEffect, useState } from "react";
 import { reportWriteError } from "@/lib/write-errors";
 import {
@@ -64,7 +65,7 @@ function getQuickDates(): { label: string; value: string }[] {
   for (let i = 0; i <= 6; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    const val = d.toISOString().split("T")[0];
+    const val = localDateISO(d);
     const label = i === 0 ? "Today" : i === 1 ? "Yesterday" : `${i}d ago`;
     result.push({ label, value: val });
   }
@@ -79,7 +80,13 @@ export default function EditActivityScreen() {
   const [farmRole, setFarmRole] = useState<FarmRole>("none");
   const [roleLoading, setRoleLoading] = useState(true);
   const [roleFarmId, setRoleFarmId] = useState<string | null>(null);
-  useEffect(() => { activityLinksAvailable().then(setLinksOn); }, []);
+  useEffect(() => {
+    let active = true;
+    activityLinksAvailable()
+      .then((available) => { if (active) setLinksOn(available); })
+      .catch(() => { /* links stay off if the check fails */ });
+    return () => { active = false; };
+  }, []);
 
   const log = activityLogs.find((l) => l.id === logId);
   const canManageLabourCostEntries = canManageLabourCosts(farmRole);

@@ -164,16 +164,24 @@ function EditSeasonModal({ season, onClose, onSave }: {
 export default function SeasonControlScreen() {
   const insets = useSafeAreaInsets();
   const { seasons, activeSeason, activeFarm, switchSeason, closeActiveSeason, reopenActiveSeason, updateActiveSeason, costs, harvestRecords, plannedBudget } = useFarm();
-  const { sales: seasonSales } = useSeasonSales(activeFarm?.id, activeSeason?.id);
+  const { sales: seasonSales, canViewFinancials } = useSeasonSales(activeFarm?.id, activeSeason?.id);
   const [closing, setClosing] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : insets.bottom;
-  const activeSeasonCosts = activeSeason ? costs.filter((c) => c.season_id === activeSeason.id).reduce((s, c) => s + c.amount_kes, 0) : 0;
-  const activeSeasonRevenue = activeSeason ? harvestRecords.filter((r) => r.season_id === activeSeason.id).reduce((s, r) => s + r.total_revenue_kes, 0) : 0;
+  // Same definition as Home, Season Report and Season History: revenue = recorded sales (+ old harvest-record revenue).
+  const activeFinance = seasonFinance({
+    seasonId: activeSeason?.id ?? "",
+    costs,
+    harvest: harvestRecords,
+    sales: seasonSales,
+    includeHarvestRevenue: canViewFinancials,
+  });
+  const activeSeasonCosts = activeFinance.costs;
+  const activeSeasonRevenue = activeFinance.revenue;
   const activeSeasonPrePlantingCosts = activeSeason ? costs.filter((c) => c.season_id === activeSeason.id && c.is_pre_planting) : [];
-  const activeSeasonPrePlantingTotal = activeSeasonPrePlantingCosts.reduce((s, c) => s + c.amount_kes, 0);
+  const activeSeasonPrePlantingTotal = activeSeasonPrePlantingCosts.reduce((s, c) => s + (Number(c.amount_kes) || 0), 0);
   const sortedSeasons = [...seasons].sort((a, b) => b.season_number - a.season_number);
 
   const handleSwitch = (seasonId: string) => {

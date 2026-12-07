@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useEffect, useState } from "react";
 import { reportWriteError } from "@/lib/write-errors";
 import {
@@ -98,7 +99,7 @@ function AddObservationModal({ onClose, onSubmit, seasonId, farmId }: {
   const { activeSeason } = useFarm();
   const blocks = getSeasonBlocks(activeSeason);
   const [sectionId, setSectionId] = useState<string | null>(null);
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localDateISO());
   const [type, setType] = useState("Disease");
   const [description, setDescription] = useState("");
   const [severity, setSeverity] = useState("Medium");

@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { assertSeasonOpen } from "@/lib/season-rules";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -396,7 +397,7 @@ export function FarmProvider({ children }: { children: React.ReactNode }) {
 
   const quickCompleteActivity = useCallback(async (activity: any, sectionId: string | null) => {
     assertSeasonOpen(seasons, seasonId);
-    const today = new Date().toISOString().split("T")[0];
+    const today = localDateISO();
     const blockId = activity.blockId || sectionId;
     const newLog = await addActivityLog({ farm_id: farmId, season_id: seasonId, section_id: blockId, schedule_activity_id: activity.id, activity_name: activity.name, planned_date: activity.plannedDate || activity.plannedDateA, actual_date: today, products_used: [], is_deviation: false, deviation_reason: null, num_workers: 0, labor_cost_kes: 0, total_cost_kes: 0, weather_conditions: null, is_historical: false, notes: "Quick-completed (no costs logged)" });
     setActivityLogs((prev) => [...prev, newLog]);

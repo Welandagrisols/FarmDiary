@@ -86,6 +86,19 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
           Please reload the app to continue.
         </Text>
 
+        <Text
+          selectable
+          numberOfLines={10}
+          style={{
+            color: theme.textSecondary,
+            fontFamily: monoFont,
+            fontSize: 12,
+            textAlign: "center",
+          }}
+        >
+          {error.message}
+        </Text>
+
         <Pressable
           onPress={handleRestart}
           style={({ pressed }) => [

@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useState } from "react";
 import {
   View,
@@ -107,7 +108,7 @@ function AddStockModal({ onClose, onSubmit, seasonId, farmId }: { onClose: () =>
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("L");
   const [unitPrice, setUnitPrice] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localDateISO());
   const [supplier, setSupplier] = useState("");
   const insets = useSafeAreaInsets();
 

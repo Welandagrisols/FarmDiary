@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -88,7 +89,7 @@ function createPlantingDraft(variety: string, templateId: string): PlantingDraft
     template_id: templateId,
     variety,
     customVariety: "",
-    planting_date: new Date().toISOString().split("T")[0],
+    planting_date: localDateISO(),
     acres: "2",
     targetYieldKg: "",
     expectedPriceKes: "",
@@ -116,7 +117,7 @@ export default function SeasonSetupScreen() {
     createPlantingDraft(getCropMeta(CROP_TEMPLATES[0].id).varieties[0].label, CROP_TEMPLATES[0].id),
   ]);
   const [prePlantingDate, setPrePlantingDate] = useState(
-    addDays(new Date().toISOString().split("T")[0], -template.prePlantingLeadDays),
+    addDays(localDateISO(), -template.prePlantingLeadDays),
   );
   const [seasonNotes, setSeasonNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -222,7 +223,7 @@ export default function SeasonSetupScreen() {
       })),
     );
     setPrePlantingDate(addDays(
-      plantingDrafts[0]?.planting_date || new Date().toISOString().split("T")[0],
+      plantingDrafts[0]?.planting_date || localDateISO(),
       -nextTemplate.prePlantingLeadDays,
     ));
     setPlannerRows(applySoilGuardToRows(makePlannerRows(nextMeta.prePlanting), soilGuard));
@@ -275,7 +276,7 @@ export default function SeasonSetupScreen() {
 
       // Save enabled planner cost rows independently so one failed write does
       // not make an already-created season look as though it failed.
-      const today = prePlantingDate || new Date().toISOString().split("T")[0];
+      const today = prePlantingDate || localDateISO();
       const plannerFailures: string[] = [];
       let firstPlannerError = "";
       for (const row of enabledPlannerRows) {

@@ -8,7 +8,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { FarmProvider } from "@/context/FarmContext";
-import { AuthProvider } from "@/context/AuthContext";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SyncProvider } from "@/context/SyncContext";
 import {
   useFonts,
@@ -21,6 +21,18 @@ import {
 SplashScreen.preventAutoHideAsync();
 
 function RootLayoutNav() {
+  const { isLoading } = useAuth();
+
+  // Keep the splash screen up until we know whether the user is signed in,
+  // so the app goes straight to the login screen (or farm list) with no extra spinner screen.
+  useEffect(() => {
+    if (isLoading) return;
+    const timer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
+
   return (
     <Stack
       screenOptions={{
@@ -52,6 +64,7 @@ function RootLayoutNav() {
       <Stack.Screen name="block-targets" options={{ headerShown: false }} />
       <Stack.Screen name="farm-team" options={{ headerShown: false }} />
       <Stack.Screen name="personal-expenses" options={{ headerShown: false }} />
+      <Stack.Screen name="add-planting" options={{ headerShown: false }} />
       <Stack.Screen name="add-personal-expense" options={{ headerShown: false }} />
       <Stack.Screen name="admin" options={{ headerShown: false }} />
       <Stack.Screen name="soil" options={{ headerShown: false }} />
@@ -78,11 +91,13 @@ export default function RootLayout() {
     Manrope_600SemiBold,
     Manrope_700Bold,
   });
+  // Safety net: never leave the splash screen up for more than 6 seconds.
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError]);
+    const timer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!fontsLoaded && !fontError) return null;
 

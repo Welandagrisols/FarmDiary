@@ -40,7 +40,7 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#1B5E20"
+          "backgroundColor": "#F2F4F2"
         }
       ],
       "expo-font",

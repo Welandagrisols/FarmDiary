@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { BrandRow } from "@/components/BrandRow";
 import { View, Text, StyleSheet, Pressable, Platform, ScrollView, Alert, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,6 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
 import { useFarm } from "@/context/FarmContext";
 import { useAuth } from "@/context/AuthContext";
+import { getFarmRole, type FarmRole } from "@/lib/sales-storage";
+import { supabase } from "@/lib/supabase";
 
 function MenuRow({ icon, label, subtitle, color, onPress, badge }: { icon: React.ReactNode; label: string; subtitle: string; color: string; onPress: () => void; badge?: string }) {
   return (
@@ -27,6 +29,34 @@ export default function MoreScreen() {
   const { inventory, observations, activityLogs, harvestRecords, seasons, activeSeason, activeFarm, farms } = useFarm();
   const { user, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [farmRole, setFarmRole] = useState<FarmRole>("none");
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+
+  // Only show menu rows the person's role can actually open.
+  useEffect(() => {
+    let active = true;
+    if (!activeFarm?.id) { setFarmRole("none"); return; }
+    getFarmRole(activeFarm.id)
+      .then((role) => { if (active) setFarmRole(role); })
+      .catch(() => { /* keep the last known role; screens re-check access themselves */ });
+    return () => { active = false; };
+  }, [activeFarm?.id]);
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id) { setIsPlatformAdmin(false); return; }
+    (async () => {
+      try {
+        const { data } = await supabase.from("user_profiles").select("role").eq("id", user.id).maybeSingle();
+        if (active) setIsPlatformAdmin(data?.role === "admin");
+      } catch {
+        if (active) setIsPlatformAdmin(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const canSeeFinance = ["admin", "owner", "manager"].includes(farmRole) || isPlatformAdmin;
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : 0;
   const lowStockCount = inventory.filter((item) => {
@@ -97,8 +127,12 @@ export default function MoreScreen() {
         <Text style={styles.sectionTitle}>People & Sales</Text>
         <View style={styles.menuCard}>
           <MenuRow icon={<Ionicons name="cart-outline" size={22} color={COLORS.primary} />} label="Sales Control" subtitle="Seller records, approvals, payments and stock reconciliation" color={COLORS.primary} onPress={() => router.push("/sales")} />
+          {canSeeFinance && (
+          <>
           <View style={styles.separator} />
           <MenuRow icon={<Ionicons name="people-outline" size={22} color={COLORS.teal} />} label="Farm Team" subtitle="Create personal worker accounts and manage farm roles" color={COLORS.teal} onPress={() => router.push("/farm-team")} />
+          </>
+          )}
         </View>
       </View>
 
@@ -106,17 +140,36 @@ export default function MoreScreen() {
         <Text style={styles.sectionTitle}>Harvest</Text>
         <View style={styles.menuCard}>
           <MenuRow icon={<Ionicons name="basket-outline" size={22} color={COLORS.primaryLight} />} label="Harvest Records" subtitle="Log crop-specific units, weight and price" color={COLORS.primaryLight} onPress={() => router.push("/harvest")} badge={harvestRecords.filter((record) => record.season_id === activeSeason?.id).length > 0 ? `${harvestRecords.filter((record) => record.season_id === activeSeason?.id).length} loads` : undefined} />
+          {canSeeFinance && (
+          <>
           <View style={styles.separator} />
           <MenuRow icon={<Ionicons name="bar-chart-outline" size={22} color={COLORS.primary} />} label="Full P&L Report" subtitle="Revenue, cost, and profit for the active season" color={COLORS.primary} onPress={() => router.push("/season-report")} />
+          </>
+          )}
         </View>
       </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Data</Text>
         <View style={styles.menuCard}>
+          {canSeeFinance && (
+            <>
+              <MenuRow icon={<Ionicons name="receipt-outline" size={22} color={COLORS.amber} />} label="Personal Expenses" subtitle="Visitor and personal costs, kept apart from crop costs" color={COLORS.amber} onPress={() => router.push("/personal-expenses")} />
+              <View style={styles.separator} />
+            </>
+          )}
           <MenuRow icon={<Ionicons name="cloud-upload-outline" size={22} color={COLORS.primary} />} label="Import / Export" subtitle="Import or export JSON backups" color={COLORS.primary} onPress={() => router.push("/export")} />
         </View>
       </View>
+
+      {isPlatformAdmin && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Administration</Text>
+          <View style={styles.menuCard}>
+            <MenuRow icon={<Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primary} />} label="Admin" subtitle="All farms and user accounts" color={COLORS.primary} onPress={() => router.push("/admin")} />
+          </View>
+        </View>
+      )}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Season Overview</Text>

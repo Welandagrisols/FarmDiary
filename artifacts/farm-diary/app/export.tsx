@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, Platform, Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -53,7 +54,7 @@ export default function ExportScreen() {
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : insets.bottom;
-  const today = new Date().toISOString().split("T")[0];
+  const today = localDateISO();
 
   const exportFullJson = async () => {
     setExporting("json");

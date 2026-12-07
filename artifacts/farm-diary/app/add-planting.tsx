@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -23,7 +24,7 @@ import { CropBlock, getSeasonBlocks } from "@/lib/storage";
 import BlockTargetFields from "@/components/BlockTargetFields";
 import { targetFieldsForSave, validateTargets } from "@/lib/block-targets";
 
-const today = () => new Date().toISOString().split("T")[0];
+const today = () => localDateISO();
 
 export default function AddPlantingScreen() {
   const insets = useSafeAreaInsets();

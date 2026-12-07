@@ -69,6 +69,9 @@ export default function MigrationScreen() {
           <Ionicons name="refresh" size={18} color={COLORS.white} />
           <Text style={styles.retryBtnText}>Retry Migration</Text>
         </Pressable>
+        <Pressable style={styles.skipBtn} onPress={() => router.replace("/farm-picker")}>
+          <Text style={styles.skipBtnText}>Continue for now</Text>
+        </Pressable>
       </View>
     );
   }
@@ -184,6 +187,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   retryBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, marginTop: 8 },
+  skipBtn: { alignItems: "center", paddingVertical: 14, paddingHorizontal: 28, marginTop: 4 },
+  skipBtnText: { fontFamily: "Manrope_600SemiBold", fontSize: 15, color: COLORS.textSecondary },
   retryBtnText: {
     fontFamily: "Manrope_600SemiBold",
     fontSize: 16,

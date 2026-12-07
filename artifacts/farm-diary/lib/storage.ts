@@ -1,3 +1,4 @@
+import { localDateISO } from "./local-date";
 import { supabase } from "@/lib/supabase";
 import {
   INVENTORY_MASTER,
@@ -261,7 +262,7 @@ function legacySectionToBlock(
     id,
     name,
     variety: section?.variety || "",
-    planting_date: section?.planting_date || new Date().toISOString().split("T")[0],
+    planting_date: section?.planting_date || localDateISO(),
     acres: Number(section?.acres) || 0,
     blight_risk: section?.blight_risk || "LOW",
     notes: section?.notes ?? null,
@@ -298,7 +299,7 @@ function sectionsFromBlocks(blocks: CropBlock[]) {
   const second = blocks[1];
   const empty = {
     variety: "Not planted",
-    planting_date: first?.planting_date || new Date().toISOString().split("T")[0],
+    planting_date: first?.planting_date || localDateISO(),
     acres: 0,
     blight_risk: "LOW" as const,
     notes: null,
@@ -324,7 +325,7 @@ export async function seedIfNeeded(): Promise<void> {
     .limit(1);
   if (existing && existing.length > 0) return;
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = localDateISO();
   const now = new Date().toISOString();
   const sA = SECTIONS_SEED[0];
   const sB = SECTIONS_SEED[1];

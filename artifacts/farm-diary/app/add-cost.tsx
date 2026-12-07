@@ -1,3 +1,4 @@
+import { localDateISO } from "@/lib/local-date";
 import React, { useEffect, useState } from "react";
 import { reportWriteError } from "@/lib/write-errors";
 import {
@@ -35,7 +36,7 @@ export default function AddCostScreen() {
   const [category, setCategory] = useState(INITIAL_CATEGORY);
   const [subcategory, setSubcategory] = useState(COST_CATEGORIES[INITIAL_CATEGORY]?.[0] ?? "");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localDateISO());
   const [sectionChoice, setSectionChoice] = useState<SectionChoice>("farm");
   const [useQtyMode, setUseQtyMode] = useState(false);
   const [amount, setAmount] = useState("");
