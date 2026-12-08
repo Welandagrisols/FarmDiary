@@ -44,9 +44,13 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
   };
 
   const formatErrorDetails = (): string => {
-    let details = `Error: ${error.message}\n\n`;
-    if (error.stack) {
+    const errName = error?.name ?? "Error";
+    const errMessage = error?.message ?? String(error);
+    let details = `${errName}: ${errMessage}\n\n`;
+    if (error?.stack) {
       details += `Stack Trace:\n${error.stack}`;
+    } else {
+      details += "No stack trace available.";
     }
     return details;
   };
@@ -59,23 +63,21 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {__DEV__ ? (
-        <Pressable
-          onPress={() => setIsModalVisible(true)}
-          accessibilityLabel="View error details"
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.topButton,
-            {
-              top: insets.top + 16,
-              backgroundColor: theme.backgroundSecondary,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
-        >
-          <Feather name="alert-circle" size={20} color={theme.text} />
-        </Pressable>
-      ) : null}
+      <Pressable
+        onPress={() => setIsModalVisible(true)}
+        accessibilityLabel="View error details"
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.topButton,
+          {
+            top: insets.top + 16,
+            backgroundColor: theme.backgroundSecondary,
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}
+      >
+        <Feather name="alert-circle" size={20} color={theme.text} />
+      </Pressable>
 
       <View style={styles.content}>
         <Text style={[styles.title, { color: theme.text }]}>
@@ -88,7 +90,6 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
 
         <Text
           selectable
-          numberOfLines={10}
           style={{
             color: theme.textSecondary,
             fontFamily: monoFont,
@@ -96,8 +97,28 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
             textAlign: "center",
           }}
         >
-          {error.message}
+          {error?.message ?? String(error)}
         </Text>
+
+        <ScrollView
+          style={[
+            styles.inlineStackBox,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+          contentContainerStyle={{ padding: 10 }}
+        >
+          <Text
+            selectable
+            style={{
+              color: theme.text,
+              fontFamily: monoFont,
+              fontSize: 11,
+              lineHeight: 16,
+            }}
+          >
+            {error?.stack ?? "No stack trace available."}
+          </Text>
+        </ScrollView>
 
         <Pressable
           onPress={handleRestart}
@@ -116,78 +137,76 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
         </Pressable>
       </View>
 
-      {__DEV__ ? (
-        <Modal
-          visible={isModalVisible}
-          animationType="slide"
-          transparent={true}
-          onRequestClose={() => setIsModalVisible(false)}
-        >
-          <View style={styles.modalOverlay}>
+      <Modal
+        visible={isModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalContainer,
+              { backgroundColor: theme.background },
+            ]}
+          >
             <View
               style={[
-                styles.modalContainer,
-                { backgroundColor: theme.background },
+                styles.modalHeader,
+                {
+                  borderBottomColor: isDark
+                    ? "rgba(255, 255, 255, 0.1)"
+                    : "rgba(0, 0, 0, 0.1)",
+                },
               ]}
+            >
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                Error Details
+              </Text>
+              <Pressable
+                onPress={() => setIsModalVisible(false)}
+                accessibilityLabel="Close error details"
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.closeButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Feather name="x" size={24} color={theme.text} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.modalScrollView}
+              contentContainerStyle={[
+                styles.modalScrollContent,
+                { paddingBottom: insets.bottom + 16 },
+              ]}
+              showsVerticalScrollIndicator
             >
               <View
                 style={[
-                  styles.modalHeader,
-                  {
-                    borderBottomColor: isDark
-                      ? "rgba(255, 255, 255, 0.1)"
-                      : "rgba(0, 0, 0, 0.1)",
-                  },
+                  styles.errorContainer,
+                  { backgroundColor: theme.backgroundSecondary },
                 ]}
               >
-                <Text style={[styles.modalTitle, { color: theme.text }]}>
-                  Error Details
-                </Text>
-                <Pressable
-                  onPress={() => setIsModalVisible(false)}
-                  accessibilityLabel="Close error details"
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.closeButton,
-                    { opacity: pressed ? 0.6 : 1 },
-                  ]}
-                >
-                  <Feather name="x" size={24} color={theme.text} />
-                </Pressable>
-              </View>
-
-              <ScrollView
-                style={styles.modalScrollView}
-                contentContainerStyle={[
-                  styles.modalScrollContent,
-                  { paddingBottom: insets.bottom + 16 },
-                ]}
-                showsVerticalScrollIndicator
-              >
-                <View
+                <Text
                   style={[
-                    styles.errorContainer,
-                    { backgroundColor: theme.backgroundSecondary },
+                    styles.errorText,
+                    {
+                      color: theme.text,
+                      fontFamily: monoFont,
+                    },
                   ]}
+                  selectable
                 >
-                  <Text
-                    style={[
-                      styles.errorText,
-                      {
-                        color: theme.text,
-                        fontFamily: monoFont,
-                      },
-                    ]}
-                    selectable
-                  >
-                    {formatErrorDetails()}
-                  </Text>
-                </View>
-              </ScrollView>
-            </View>
+                  {formatErrorDetails()}
+                </Text>
+              </View>
+            </ScrollView>
           </View>
-        </Modal>
-      ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -204,9 +223,14 @@ const styles = StyleSheet.create({
   content: {
     alignItems: "center",
     justifyContent: "center",
-    gap: 16,
+    gap: 12,
     width: "100%",
     maxWidth: 600,
+  },
+  inlineStackBox: {
+    width: "100%",
+    maxHeight: 200,
+    borderRadius: 8,
   },
   title: {
     fontSize: 28,
@@ -295,4 +319,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     width: "100%",
-  }});
+  },
+});
