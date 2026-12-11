@@ -136,11 +136,16 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       void refreshCount();
       void forceSync();
     };
-    if (typeof window !== "undefined") window.addEventListener("online", handleOnline);
+    // Browsers have window.addEventListener; the phone runtime has `window` but not this function.
+    const canListenOnline =
+      typeof window !== "undefined" && typeof window.addEventListener === "function";
+    if (canListenOnline) window.addEventListener("online", handleOnline);
     return () => {
       clearInterval(interval);
       appStateSubscription.remove();
-      if (typeof window !== "undefined") window.removeEventListener("online", handleOnline);
+      if (canListenOnline && typeof window.removeEventListener === "function") {
+        window.removeEventListener("online", handleOnline);
+      }
     };
   }, [refreshCount, forceSync]);
 
