@@ -1,15 +1,14 @@
 import { supabase } from "./supabase";
-import Constants from "expo-constants";
 
 const NO_SERVER_MESSAGE =
-  "This build of the app has no server address set (EXPO_PUBLIC_DOMAIN), so this feature is unavailable.";
+  "This build of the app has no server address set (EXPO_PUBLIC_SUPABASE_URL), so this feature is unavailable.";
 
+// The server now runs as a Supabase Edge Function named "api".
+// Its address is built from the Supabase project URL the app already uses.
 function getApiBase(): string {
-  const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, string>;
-  const raw = String(extra.apiDomain || process.env.EXPO_PUBLIC_DOMAIN || "").trim();
-  // Accept "name.replit.app", "https://name.replit.app" or "https://name.replit.app/" alike.
-  const host = raw.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-  return host ? `https://${host}` : "";
+  const raw = String(process.env.EXPO_PUBLIC_SUPABASE_URL || "").trim();
+  const base = raw.replace(/\/+$/, "");
+  return base ? `${base}/functions/v1/api` : "";
 }
 
 async function getAuthToken(): Promise<string> {
