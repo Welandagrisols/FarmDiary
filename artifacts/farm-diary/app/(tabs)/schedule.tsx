@@ -94,26 +94,22 @@ function ActivityCard({
       </View>
       <View style={styles.cardBody}>
         <View style={styles.cardHeader}>
-          <View style={[styles.stageBadge, { backgroundColor: typeColor.bg }]}>
-            <Text style={[styles.stageBadgeText, { color: typeColor.color }]}>{activity.activityType}</Text>
-          </View>
+          <Text style={[styles.activityName, { flex: 1 }]} numberOfLines={2}>{activity.name}</Text>
           <StatusChip status={status} />
         </View>
-        <Text style={styles.activityName} numberOfLines={2}>{activity.name}</Text>
-        <Text style={styles.activityStage}>{activity.stage}</Text>
-        <View style={styles.datesRow}>
-          <Text style={styles.dateValue}>{activity.blockName} · {formatDate(activity.plannedDate)}</Text>
-        </View>
+        <Text style={[styles.dateValue, status === "overdue" && { color: COLORS.red }]} numberOfLines={2}>
+          {activity.blockName} · {formatDate(activity.plannedDate)} · {daysUntil === 0 ? "Due today" : daysUntil < 0 ? `${Math.abs(daysUntil)} days late` : `${daysUntil} days left`}
+        </Text>
         <View style={styles.cardFooter}>
-          <Text style={[styles.dueText, { color: status === "overdue" ? COLORS.red : status === "due-soon" ? COLORS.amber : COLORS.textSecondary }]}>
-            {daysUntil === 0 ? "Due today" : daysUntil < 0 ? `${Math.abs(daysUntil)} days late` : `${daysUntil} days left`}
-          </Text>
+          <Text style={styles.activityStage} numberOfLines={1}>{activity.activityType}</Text>
           {status !== "completed" && onQuickDone ? (
             <Pressable
               style={[styles.quickDoneBtn, completing && { opacity: 0.5 }]}
               onPress={(e) => { e.stopPropagation?.(); onQuickDone(); }}
               disabled={completing}
               hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Mark ${activity.name} done`}
             >
               <Ionicons name="checkmark" size={12} color={COLORS.primary} />
               <Text style={styles.quickDoneBtnText}>{completing ? "Saving…" : "Done"}</Text>
@@ -255,6 +251,8 @@ export default function ScheduleScreen() {
   const [selectedActivity, setSelectedActivity] = useState<PlannedActivity | null>(null);
   const [selectedLog, setSelectedLog] = useState<ActivityLog | null>(null);
   const [completingId, setCompletingId] = useState<string | null>(null);
+  const [showCatchUp, setShowCatchUp] = useState(false);
+  const [showDone, setShowDone] = useState(false);
 
   const completedIds = getCompletedActivityIds();
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
@@ -279,7 +277,10 @@ export default function ScheduleScreen() {
     [seasonLogs],
   );
 
-  const upcoming = data.filter((item) => item.status !== "completed").slice(0, 3);
+  // Current and coming-up work first. Long-overdue and finished tasks sit in collapsed groups.
+  const activeItems = data.filter((item) => item.status === "upcoming" || item.status === "due-soon");
+  const catchUp = data.filter((item) => item.status === "overdue");
+  const doneItems = data.filter((item) => item.status === "completed");
   const prePlantingCosts = costs.filter((cost) => cost.season_id === activeSeason?.id && cost.is_pre_planting);
   const prePlantingTotal = prePlantingCosts.reduce((sum, cost) => sum + cost.amount_kes, 0);
 
@@ -326,20 +327,110 @@ export default function ScheduleScreen() {
         <Text style={styles.screenSubtitle}>{activeSeason?.season_name || "Season"} — {currentSchedule.length} activities</Text>
       </View>
 
-      <View style={styles.upcomingStrip}>
-        <View style={styles.upcomingHeader}>
-          <Text style={styles.upcomingTitle}>Upcoming</Text>
-          <Text style={styles.upcomingCount}>{upcoming.length}</Text>
+      <FlatList
+        data={activeItems}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottomPadding + 100, gap: 10 }}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={<Text style={styles.recentWorkEmpty}>Nothing is due right now.</Text>}
+        ListFooterComponent={
+          <View>
+            {catchUp.length > 0 ? (
+              <View style={styles.groupBox}>
+                <Pressable style={styles.groupHeader} onPress={() => setShowCatchUp((open) => !open)} accessibilityRole="button" testID="schedule-catch-up">
+                  <Ionicons name="time-outline" size={18} color={COLORS.amber} />
+                  <Text style={styles.groupTitle}>Needs catch-up ({catchUp.length})</Text>
+                  <Ionicons name={showCatchUp ? "chevron-up" : "chevron-down"} size={18} color={COLORS.textMuted} />
+                </Pressable>
+                {showCatchUp ? catchUp.map((item) => <View key={item.id} style={{ marginTop: 10 }}>{renderItem({ item })}</View>) : null}
+              </View>
+            ) : null}
+            {doneItems.length > 0 ? (
+              <View style={styles.groupBox}>
+                <Pressable style={styles.groupHeader} onPress={() => setShowDone((open) => !open)} accessibilityRole="button">
+                  <Ionicons name="checkmark-circle-outline" size={18} color={COLORS.primary} />
+                  <Text style={styles.groupTitle}>Done ({doneItems.length})</Text>
+                  <Ionicons name={showDone ? "chevron-up" : "chevron-down"} size={18} color={COLORS.textMuted} />
+                </Pressable>
+                {showDone ? doneItems.map((item) => <View key={item.id} style={{ marginTop: 10 }}>{renderItem({ item })}</View>) : null}
+              </View>
+            ) : null}
+            <View style={{ marginHorizontal: -16, marginTop: 12 }}>
+      <View style={styles.labourSummaryCard}>
+        <View style={styles.labourSummaryHeader}>
+          <View>
+            <Text style={styles.labourSummaryTitle}>Labour effectiveness</Text>
+            <Text style={styles.labourSummarySubtitle}>
+              {labourSummary.records} field {labourSummary.records === 1 ? "record" : "records"}
+            </Text>
+          </View>
+          <Ionicons name="people-outline" size={20} color={COLORS.primary} />
         </View>
-        {upcoming.map((item) => (
-          <Pressable key={item.id} style={styles.upcomingCard} onPress={() => setSelectedActivity(item)}>
-            <View style={styles.upcomingTop}>
-              <Text style={styles.upcomingName} numberOfLines={1}>{item.name}</Text>
-              <StatusChip status={item.status} />
+        <View style={styles.labourMetricsRow}>
+          <View style={styles.labourMetric}>
+            <Text style={styles.labourMetricValue}>{labourSummary.workerDays.toFixed(1)}</Text>
+            <Text style={styles.labourMetricLabel}>worker-days</Text>
+          </View>
+          <View style={styles.labourMetric}>
+            <Text style={styles.labourMetricValue}>{formatKES(labourSummary.labourCost)}</Text>
+            <Text style={styles.labourMetricLabel}>labour cost</Text>
+          </View>
+          {labourSummary.groups.length > 0 ? (
+            <View style={styles.labourMetric}>
+              <Text style={styles.labourMetricValue}>
+                {labourSummary.groups[0].quantityPerWorkerDay.toFixed(1)} {labourSummary.groups[0].unit}
+              </Text>
+              <Text style={styles.labourMetricLabel}>per worker-day</Text>
             </View>
-            <Text style={styles.upcomingDate}>{item.blockName} · {formatDate(item.plannedDate)} · {item.activityType}</Text>
+          ) : null}
+        </View>
+        {labourSummary.groups.length > 0 ? (
+          <View style={styles.productivityList}>
+            {labourSummary.groups.slice(0, 3).map((group) => (
+              <View key={`${group.category}-${group.unit}`} style={styles.productivityRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.productivityCategory}>{group.category}</Text>
+                  <Text style={styles.productivityMeta}>{group.records} measured {group.records === 1 ? "record" : "records"}</Text>
+                </View>
+                <Text style={styles.productivityRate}>
+                  {group.quantityPerWorkerDay.toFixed(2)} {group.unit}/worker-day
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+          <Text style={styles.labourSummaryHint}>
+            Record workers, days, and completed quantity to see output per worker-day.
+          </Text>
+          <Pressable
+            style={styles.labourLogButton}
+            onPress={() => router.push("/log-activity")}
+            accessibilityRole="button"
+            testID="schedule-log-work"
+          >
+            <Ionicons name="add-circle-outline" size={18} color={COLORS.white} />
+            <Text style={styles.labourLogButtonText}>Log work and output</Text>
           </Pressable>
-        ))}
+          </>
+        )}
+        {labourSummary.namedWorkers.length > 0 ? (
+          <View style={styles.namedWorkerList}>
+            <Text style={styles.namedWorkerTitle}>Named worker-days</Text>
+            {labourSummary.namedWorkers.slice(0, 3).map((worker) => (
+              <View key={worker.name.toLocaleLowerCase()} style={styles.productivityRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.productivityCategory}>{worker.name}</Text>
+                  <Text style={styles.productivityMeta}>
+                    {worker.records} work {worker.records === 1 ? "record" : "records"}
+                  </Text>
+                </View>
+                <Text style={styles.productivityRate}>{worker.workerDays.toFixed(1)} days</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       {activeSeason && (
@@ -371,84 +462,7 @@ export default function ScheduleScreen() {
         </View>
       )}
 
-      <View style={styles.labourSummaryCard}>
-        <View style={styles.labourSummaryHeader}>
-          <View>
-            <Text style={styles.labourSummaryTitle}>Labour effectiveness</Text>
-            <Text style={styles.labourSummarySubtitle}>
-              {labourSummary.records} field {labourSummary.records === 1 ? "record" : "records"}
-            </Text>
-          </View>
-          <Ionicons name="people-outline" size={20} color={COLORS.primary} />
-        </View>
-        <View style={styles.labourMetricsRow}>
-          <View style={styles.labourMetric}>
-            <Text style={styles.labourMetricValue}>{labourSummary.workerDays.toFixed(1)}</Text>
-            <Text style={styles.labourMetricLabel}>worker-days</Text>
-          </View>
-          <View style={styles.labourMetric}>
-            <Text style={styles.labourMetricValue}>{formatKES(labourSummary.labourCost)}</Text>
-            <Text style={styles.labourMetricLabel}>labour cost</Text>
-          </View>
-        </View>
-        {labourSummary.groups.length > 0 ? (
-          <View style={styles.productivityList}>
-            {labourSummary.groups.slice(0, 3).map((group) => (
-              <View key={`${group.category}-${group.unit}`} style={styles.productivityRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.productivityCategory}>{group.category}</Text>
-                  <Text style={styles.productivityMeta}>{group.records} measured {group.records === 1 ? "record" : "records"}</Text>
-                </View>
-                <Text style={styles.productivityRate}>
-                  {group.quantityPerWorkerDay.toFixed(2)} {group.unit}/worker-day
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <Text style={styles.labourSummaryHint}>
-            Record workers, days, and completed quantity to see output per worker-day.
-          </Text>
-        )}
-        {labourSummary.namedWorkers.length > 0 ? (
-          <View style={styles.namedWorkerList}>
-            <Text style={styles.namedWorkerTitle}>Named worker-days</Text>
-            {labourSummary.namedWorkers.slice(0, 3).map((worker) => (
-              <View key={worker.name.toLocaleLowerCase()} style={styles.productivityRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.productivityCategory}>{worker.name}</Text>
-                  <Text style={styles.productivityMeta}>
-                    {worker.records} work {worker.records === 1 ? "record" : "records"}
-                  </Text>
-                </View>
-                <Text style={styles.productivityRate}>{worker.workerDays.toFixed(1)} days</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.legend}>
-        {[
-          { label: "Completed", color: COLORS.primary },
-          { label: "Overdue", color: COLORS.red },
-          { label: "Due Soon", color: COLORS.amber },
-          { label: "Upcoming", color: COLORS.textMuted },
-        ].map(({ label, color }) => (
-          <View key={label} style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: color }]} />
-            <Text style={styles.legendLabel}>{label}</Text>
-          </View>
-        ))}
-      </View>
-
-      <FlatList
-        data={data}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottomPadding + 100, gap: 10 }}
-        showsVerticalScrollIndicator={false}
-        ListFooterComponent={
+            </View>
           <View style={styles.recentWorkSection}>
             <Text style={styles.recentWorkTitle}>Recent field work</Text>
             {recentLogs.length > 0 ? recentLogs.map((log) => (
@@ -472,6 +486,7 @@ export default function ScheduleScreen() {
             )) : (
               <Text style={styles.recentWorkEmpty}>Logged farm operations will appear here.</Text>
             )}
+          </View>
           </View>
         }
       />
@@ -716,6 +731,11 @@ const styles = StyleSheet.create({
   dotUpcoming: { backgroundColor: COLORS.textMuted },
   timelineLine: { flex: 1, width: 2, backgroundColor: COLORS.borderLight, marginTop: 6, borderRadius: 1 },
   cardBody: { flex: 1, gap: 6 },
+  groupBox: { marginTop: 8 },
+  groupHeader: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 4 },
+  groupTitle: { flex: 1, fontFamily: "Manrope_700Bold", fontSize: 15, color: COLORS.text },
+  labourLogButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, borderRadius: 12, backgroundColor: COLORS.primary, marginTop: 8 },
+  labourLogButtonText: { fontFamily: "Manrope_700Bold", fontSize: 14, color: COLORS.white },
   cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 },
   stageBadge: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   stageBadgeText: {

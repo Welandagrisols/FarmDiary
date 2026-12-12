@@ -8,19 +8,23 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
 import { useFarm } from "@/context/FarmContext";
-import { getDaysUntil, formatDate, formatKES, ActivityLog } from "@/lib/storage";
+import { getDaysUntil, formatDate, formatKES, getSeasonBlockName, ActivityLog } from "@/lib/storage";
 import ActivityLogDetailModal from "@/components/ActivityLogDetailModal";
 
 export default function LogScreen() {
   const insets = useSafeAreaInsets();
-  const { getCompletedActivityIds, activityLogs, removeActivityLog, currentSchedule, costs, removeCost, editCostEntry } = useFarm();
+  const { getCompletedActivityIds, activityLogs, removeActivityLog, currentSchedule, costs, removeCost, editCostEntry, activeSeason } = useFarm();
   const completedIds = getCompletedActivityIds();
   const [selectedLog, setSelectedLog] = useState<ActivityLog | null>(null);
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const upcoming = currentSchedule.filter((a) => !completedIds.includes(a.id)).slice(0, 5);
+  // Show what is due now or coming up. Tasks that are long overdue are collapsed into one line that
+  // opens the Schedule, so this screen stays short.
+  const pending = currentSchedule.filter((a) => !completedIds.includes(a.id));
+  const upcoming = pending.filter((a) => getDaysUntil(a.plannedDate) >= 0).slice(0, 3);
+  const overdueCount = pending.filter((a) => getDaysUntil(a.plannedDate) < 0).length;
 
   return (
     <ScrollView
@@ -32,25 +36,54 @@ export default function LogScreen() {
       <View style={styles.header}>
         <BrandRow />
         <Text style={styles.screenTitle}>Log Activity</Text>
-        <Text style={styles.screenSubtitle}>Record field activities quickly</Text>
-      </View>
-
-      <View style={styles.mainAction}>
-        <Pressable
-          style={styles.logButton}
-          onPress={() => router.push("/log-activity")}
-        >
-          <Ionicons name="leaf" size={170} color="rgba(255,255,255,0.05)" style={styles.heroWatermark} pointerEvents="none" />
-          <View style={styles.logButtonIcon}>
-            <Ionicons name="add" size={34} color={COLORS.white} />
-          </View>
-          <Text style={styles.logButtonTitle}>Log New Activity</Text>
-          <Text style={styles.logButtonSub}>Spray · Earthing Up · Harvest · Other</Text>
-        </Pressable>
+        <Text style={styles.screenSubtitle}>Tap what you did, then save</Text>
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Upcoming Activities</Text>
+        <Text style={styles.sectionTitle}>What are you recording?</Text>
+        <View style={styles.chipGrid}>
+          {[
+            { key: "spray", label: "Spray", icon: "bug-outline" },
+            { key: "fertilizer", label: "Fertilizer", icon: "nutrition-outline" },
+            { key: "weeding", label: "Weeding", icon: "leaf-outline" },
+            { key: "irrigation", label: "Watering", icon: "water-outline" },
+            { key: "harvest", label: "Harvest", icon: "basket-outline" },
+            { key: "other", label: "Other work", icon: "add-circle-outline" },
+          ].map((chip) => (
+            <Pressable
+              key={chip.key}
+              style={({ pressed }) => [styles.chipTile, pressed && { opacity: 0.85 }]}
+              onPress={() => router.push({ pathname: "/log-activity", params: { type: chip.key } })}
+              accessibilityRole="button"
+              accessibilityLabel={`Record ${chip.label}`}
+              testID={`log-chip-${chip.key}`}
+            >
+              <Ionicons name={chip.icon as any} size={24} color={COLORS.primary} />
+              <Text style={styles.chipTileText}>{chip.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Due now and coming up</Text>
+        {upcoming.length === 0 ? (
+          <Text style={styles.emptyText}>Nothing due right now.</Text>
+        ) : null}
+        {overdueCount > 0 ? (
+          <Pressable
+            style={styles.overdueStrip}
+            onPress={() => router.push("/schedule")}
+            accessibilityRole="button"
+            testID="log-overdue-strip"
+          >
+            <Ionicons name="time-outline" size={18} color={COLORS.amber} />
+            <Text style={styles.overdueStripText}>
+              {overdueCount} earlier task{overdueCount === 1 ? "" : "s"} still to catch up
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.amber} />
+          </Pressable>
+        ) : null}
         {upcoming.map((activity) => {
           const daysUntil = getDaysUntil(activity.plannedDate);
           const isOverdue = daysUntil < 0;
@@ -134,7 +167,9 @@ export default function LogScreen() {
                 <View style={styles.recentDot} />
                 <View style={styles.recentInfo}>
                   <Text style={styles.recentName} numberOfLines={1}>{log.activity_name}</Text>
-                  <Text style={styles.recentDate}>{formatDate(log.actual_date)}</Text>
+                  <Text style={styles.recentDate}>
+                    {log.section_id ? `${getSeasonBlockName(activeSeason, log.section_id)} · ` : ""}{formatDate(log.actual_date)}
+                  </Text>
                 </View>
                 {log.total_cost_kes > 0 && (
                   <Text style={styles.recentCost}>{formatKES(log.total_cost_kes)}</Text>
@@ -285,6 +320,30 @@ const styles = StyleSheet.create({
     fontFamily: "Manrope_700Bold",
     fontSize: 13,
   },
+  chipGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  chipTile: {
+    flexGrow: 1,
+    flexBasis: "30%",
+    minHeight: 84,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 14,
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  chipTileText: { fontFamily: "Manrope_600SemiBold", fontSize: 14, color: COLORS.text },
+  overdueStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: COLORS.amberLight,
+  },
+  overdueStripText: { flex: 1, fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.amber },
   recentCard: {
     backgroundColor: COLORS.cardBg,
     borderRadius: 20,

@@ -23,7 +23,7 @@ import {
   getSeasonBlocks,
 } from "@/lib/storage";
 import { FarmRole, getFarmRole, getSales, SaleRecord } from "@/lib/sales-storage";
-import { seasonCostTotal, seasonFinance } from "@/lib/season-finance";
+import { PENDING_SALE_STATUSES, seasonCostTotal, seasonFinance } from "@/lib/season-finance";
 import { formatSeasonHarvestSummary, seasonCropLabel } from "@/lib/season-crops";
 
 function getUrgencyColor(daysUntil: number) {
@@ -49,6 +49,16 @@ function getActivityTypeIcon(type: string) {
     case "Observation": return "eye-outline";
     default: return "checkmark-circle-outline";
   }
+}
+
+function AttentionRow({ icon, text, onPress }: { icon: React.ComponentProps<typeof Ionicons>["name"]; text: string; onPress: () => void }) {
+  return (
+    <Pressable style={styles.attentionRow} onPress={onPress} accessibilityRole="button">
+      <Ionicons name={icon} size={18} color={COLORS.amber} />
+      <Text style={styles.attentionText}>{text}</Text>
+      <Ionicons name="chevron-forward" size={16} color={COLORS.amber} />
+    </Pressable>
+  );
 }
 
 export default function DashboardScreen() {
@@ -134,11 +144,17 @@ export default function DashboardScreen() {
     return remaining <= item.low_stock_threshold;
   });
 
-  const hasOverdue = currentSchedule.some((activity) => {
+  const overdueCount = currentSchedule.filter((activity) => {
     if (completedIds.includes(activity.id)) return false;
     const plannedDate = activity.plannedDate || activity.plannedDateA || activity.plannedDateB;
     return plannedDate ? getDaysUntil(plannedDate) < -3 : false;
-  });
+  }).length;
+  const pendingSalesCount = activeSeason
+    ? sales.filter((sale) => (!sale.season_id || sale.season_id === activeSeason.id) && PENDING_SALE_STATUSES.includes(sale.status)).length
+    : 0;
+  const cropAgeDays = blocks.length
+    ? Math.max(0, ...blocks.map((block) => getDaysSincePlanting(block.planting_date)))
+    : 0;
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : 0;
@@ -227,38 +243,29 @@ export default function DashboardScreen() {
                   {formatKES(netProfit)}
                 </Text>
                 <Text style={styles.summaryText}>Net profit</Text>
+                {finance.pendingSalesValue > 0 ? (
+                  <Text style={styles.summaryText}>{formatKES(finance.pendingSalesValue)} awaiting POS confirmation</Text>
+                ) : null}
               </View>
             ) : null}
             <View style={styles.summaryItem}>
               <Text style={styles.summaryValue}>{totalAcres}</Text>
-              <Text style={styles.summaryText}>Planted acres</Text>
+              <Text style={styles.summaryText}>Acres</Text>
             </View>
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryValue}>{currentSchedule.length - completedIds.length}</Text>
-              <Text style={styles.summaryText}>Pending tasks</Text>
+              <Text style={styles.summaryValue}>{cropAgeDays}</Text>
+              <Text style={styles.summaryText}>Crop age (days)</Text>
             </View>
             <View style={styles.summaryItem}>
-              <Text style={styles.summaryValue}>
-                {budgetPercent !== null ? `${budgetPercent.toFixed(0)}%` : "—"}
-              </Text>
-              <Text style={styles.summaryText}>Budget used</Text>
+              <Text style={styles.summaryValue} numberOfLines={1} adjustsFontSizeToFit>{harvestQuantitySummary}</Text>
+              <Text style={styles.summaryText}>Harvested</Text>
             </View>
           </View>
 
-          <View style={styles.summaryFooter}>
-            <View style={styles.summaryPill}>
-              <Ionicons name="calendar-outline" size={13} color={COLORS.inkMuted} />
-              <Text style={styles.summaryPillText}>{currentSchedule.length} planned</Text>
-            </View>
-            <View style={styles.summaryPill}>
-              <Ionicons name="checkmark-circle-outline" size={13} color={COLORS.inkMuted} />
-              <Text style={styles.summaryPillText}>{completedIds.length} done</Text>
-            </View>
-            <View style={styles.summaryPill}>
-              <Ionicons name="wallet-outline" size={13} color={COLORS.inkMuted} />
-              <Text style={styles.summaryPillText}>{formatKES(totalSpent)} spent</Text>
-            </View>
-          </View>
+          <Pressable style={styles.summaryLink} onPress={() => router.push("/season-report")} accessibilityRole="button">
+            <Text style={styles.summaryLinkText}>See season report</Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.accentOnInk} />
+          </Pressable>
         </View>
       )}
 
@@ -268,7 +275,7 @@ export default function DashboardScreen() {
             <View>
               <Text style={styles.harvestLabel}>Harvest Report</Text>
               <Text style={styles.harvestTitle}>
-                {harvestRecords.some((r) => r.season_id === activeSeason.id) ? "Season complete" : "Harvest pending"}
+                {activeSeason.status === "closed" ? "Season complete" : harvestRecords.some((r) => r.season_id === activeSeason.id) ? "Harvest to date" : "Harvest pending"}
               </Text>
             </View>
             <View style={styles.harvestBadge}>
@@ -288,14 +295,6 @@ export default function DashboardScreen() {
                 {canViewFinancials ? "Sales revenue" : farmRole === "seller" ? "My checked sales" : "Sales restricted"}
               </Text>
             </View>
-            {canViewFinancials ? (
-              <View style={styles.harvestItem}>
-                <Text style={[styles.harvestValue, netProfit >= 0 ? styles.summaryPositive : styles.summaryNegative]}>
-                  {formatKES(netProfit)}
-                </Text>
-                <Text style={styles.harvestText}>Net</Text>
-              </View>
-            ) : null}
           </View>
           {salesLoadError ? (
             <Text style={{ color: COLORS.red, fontFamily: "Manrope_400Regular", fontSize: 12, marginTop: 8 }}>
@@ -305,39 +304,32 @@ export default function DashboardScreen() {
         </Pressable>
       )}
 
-      {lowStockItems.length > 0 && (
-        <Pressable style={styles.lowStockCard} onPress={() => router.push("/inventory")}>
-          <View style={styles.lowStockHeader}>
-            <Ionicons name="warning-outline" size={16} color={COLORS.amber} />
-            <Text style={styles.lowStockTitle}>Low Stock Alert</Text>
-            <View style={styles.lowStockBadge}><Text style={styles.lowStockBadgeText}>{lowStockItems.length}</Text></View>
-          </View>
-          <View style={styles.lowStockList}>
-            {lowStockItems.slice(0, 3).map((item) => {
-              const remaining = item.quantity_purchased - item.quantity_used;
-              return (
-                <View key={item.id} style={styles.lowStockRow}>
-                  <Text style={styles.lowStockItemName} numberOfLines={1}>{item.product_name}</Text>
-                  <Text style={styles.lowStockItemQty}>{remaining} {item.unit} left</Text>
-                </View>
-              );
-            })}
-            {lowStockItems.length > 3 && (
-              <Text style={styles.lowStockMore}>+{lowStockItems.length - 3} more items</Text>
-            )}
-          </View>
-        </Pressable>
-      )}
-
-      {hasOverdue && !dismissedAlert && (
-        <View style={styles.alertBanner}>
-          <Ionicons name="warning" size={18} color={COLORS.white} />
-          <Text style={styles.alertText}>Activity overdue — check schedule</Text>
-          <Pressable onPress={() => setDismissedAlert(true)} hitSlop={12}>
-            <Ionicons name="close" size={18} color={COLORS.white} />
-          </Pressable>
+      {overdueCount > 0 || lowStockItems.length > 0 || (canViewFinancials && pendingSalesCount > 0) ? (
+        <View style={styles.attentionCard}>
+          <Text style={styles.attentionTitle}>Needs attention</Text>
+          {overdueCount > 0 ? (
+            <AttentionRow
+              icon="time-outline"
+              text={`${overdueCount} task${overdueCount === 1 ? "" : "s"} overdue`}
+              onPress={() => router.push("/schedule")}
+            />
+          ) : null}
+          {canViewFinancials && pendingSalesCount > 0 ? (
+            <AttentionRow
+              icon="receipt-outline"
+              text={`${pendingSalesCount} sale${pendingSalesCount === 1 ? "" : "s"} awaiting POS confirmation`}
+              onPress={() => router.push("/sales")}
+            />
+          ) : null}
+          {lowStockItems.length > 0 ? (
+            <AttentionRow
+              icon="cube-outline"
+              text={`${lowStockItems.length} item${lowStockItems.length === 1 ? "" : "s"} low in stock`}
+              onPress={() => router.push("/inventory")}
+            />
+          ) : null}
         </View>
-      )}
+      ) : null}
 
       {!activeSeason && (
         <Pressable style={styles.noSeasonCard} onPress={() => router.push("/season-setup") }>
@@ -404,15 +396,16 @@ export default function DashboardScreen() {
                 <Text style={styles.statValue}>{section.acres}</Text>
                 <Text style={styles.statLabel}>Acres</Text>
               </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>{growthStage.split("—")[0].trim()}</Text>
-                <Text style={styles.statLabel}>Stage</Text>
-              </View>
             </View>
+            <Text style={styles.stageLine}>Stage: {growthStage.replace(/\s*[—–]\s*/g, " · ")}</Text>
 
             {nextActivity && (
-              <View style={[styles.nextActivity, { backgroundColor: urgencyBg }]}>
+              <Pressable
+                style={[styles.nextActivity, { backgroundColor: urgencyBg }]}
+                onPress={() => router.push({ pathname: "/log-activity", params: { activityId: nextActivity.id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`Log ${nextActivity.name}`}
+              >
                 <View style={styles.nextActivityLeft}>
                   <Ionicons name={getActivityTypeIcon(nextActivity.activityType) as any} size={18} color={urgencyColor} />
                   <View style={styles.nextActivityText}>
@@ -429,10 +422,15 @@ export default function DashboardScreen() {
                     {daysUntilNext === 0 ? "Today" : daysUntilNext < 0 ? `${Math.abs(daysUntilNext)}d late` : `${daysUntilNext}d`}
                   </Text>
                 </View>
-              </View>
+              </Pressable>
             )}
 
-            <View style={[styles.sprayBar, sprayAlert ? styles.sprayBarAlert : sprayWarning ? styles.sprayBarWarn : styles.sprayBarOk]}>
+            <Pressable
+              onPress={() => router.push({ pathname: "/log-activity", params: { type: "spray", blockId: section.id } })}
+              accessibilityRole="button"
+              accessibilityLabel="Log a spray for this block"
+              style={[styles.sprayBar, sprayAlert ? styles.sprayBarAlert : sprayWarning ? styles.sprayBarWarn : styles.sprayBarOk]}
+            >
               <Ionicons
                 name={sprayAlert ? "warning" : "water-outline"}
                 size={14}
@@ -447,9 +445,9 @@ export default function DashboardScreen() {
                     : `Last spray ${daysSinceSpray}d ago`}
                 </Text>
               ) : (
-                <Text style={[styles.sprayBarText, { color: COLORS.textMuted }]}>No spray recorded yet</Text>
+                <Text style={[styles.sprayBarText, { color: COLORS.textMuted }]}>No spray recorded yet — tap to log one</Text>
               )}
-            </View>
+            </Pressable>
           </View>
         );
       })}
@@ -585,6 +583,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.inkMuted,
   },
+  summaryLink: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", paddingVertical: 4 },
+  summaryLinkText: { fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.accentOnInk },
+  attentionCard: { gap: 6, padding: 12, borderRadius: 14, backgroundColor: COLORS.amberLight },
+  attentionTitle: { fontFamily: "Manrope_700Bold", fontSize: 13, color: COLORS.amber, textTransform: "uppercase", letterSpacing: 0.5 },
+  attentionRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 },
+  attentionText: { flex: 1, fontFamily: "Manrope_600SemiBold", fontSize: 14, color: COLORS.text },
+  stageLine: { fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 20, color: COLORS.text },
   summaryFooter: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   summaryPill: {
     flexDirection: "row",

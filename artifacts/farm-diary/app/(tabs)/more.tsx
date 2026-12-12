@@ -174,10 +174,10 @@ export default function MoreScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Season Overview</Text>
         <View style={styles.statsGrid}>
-          <View style={styles.statCard}><Ionicons name="clipboard-outline" size={22} color={COLORS.primary} /><Text style={styles.statValue}>{activityLogs.length}</Text><Text style={styles.statLabel}>Activities Logged</Text></View>
-          <View style={styles.statCard}><Ionicons name="flask-outline" size={22} color={COLORS.teal} /><Text style={styles.statValue}>{inventory.length}</Text><Text style={styles.statLabel}>Products</Text></View>
-          <View style={styles.statCard}><Ionicons name="eye-outline" size={22} color={COLORS.amber} /><Text style={styles.statValue}>{observations.length}</Text><Text style={styles.statLabel}>Observations</Text></View>
-          <View style={[styles.statCard, { backgroundColor: lowStockCount > 0 ? COLORS.amberLight : COLORS.primarySurface }]}><Ionicons name="warning-outline" size={22} color={lowStockCount > 0 ? COLORS.amber : COLORS.primary} /><Text style={[styles.statValue, { color: lowStockCount > 0 ? COLORS.amber : COLORS.primary }]}>{lowStockCount}</Text><Text style={styles.statLabel}>Low Stock</Text></View>
+          <Pressable style={styles.statCard} onPress={() => router.push("/all-logs")} accessibilityRole="button" accessibilityLabel="Activities Logged"><Ionicons name="clipboard-outline" size={22} color={COLORS.primary} /><Text style={styles.statValue}>{activityLogs.length}</Text><Text style={styles.statLabel}>Activities Logged</Text></Pressable>
+          <Pressable style={styles.statCard} onPress={() => router.push("/inventory")} accessibilityRole="button" accessibilityLabel="Products"><Ionicons name="flask-outline" size={22} color={COLORS.teal} /><Text style={styles.statValue}>{inventory.length}</Text><Text style={styles.statLabel}>Products</Text></Pressable>
+          <Pressable style={styles.statCard} onPress={() => router.push("/observations")} accessibilityRole="button" accessibilityLabel="Observations"><Ionicons name="eye-outline" size={22} color={COLORS.amber} /><Text style={styles.statValue}>{observations.length}</Text><Text style={styles.statLabel}>Observations</Text></Pressable>
+          <Pressable onPress={() => router.push("/inventory")} accessibilityRole="button" accessibilityLabel="Low stock" style={[styles.statCard, { backgroundColor: lowStockCount > 0 ? COLORS.amberLight : COLORS.primarySurface }]}><Ionicons name="warning-outline" size={22} color={lowStockCount > 0 ? COLORS.amber : COLORS.primary} /><Text style={[styles.statValue, { color: lowStockCount > 0 ? COLORS.amber : COLORS.primary }]}>{lowStockCount}</Text><Text style={styles.statLabel}>Low Stock</Text></Pressable>
         </View>
       </View>
 

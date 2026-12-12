@@ -19,7 +19,7 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFarm } from "@/context/FarmContext";
 import COLORS, { CATEGORY_COLORS, CARD_SHADOW } from "@/constants/colors";
-import { CostEntry, formatDate, formatKES } from "@/lib/storage";
+import { CostEntry, formatDate, formatKES, getSeasonBlockName, getSeasonBlocks } from "@/lib/storage";
 import * as Haptics from "expo-haptics";
 
 const FILTER_TABS = ["All", "Pre-Planting", "Inputs", "Labor", "Facilitation", "Logistics", "Equipment", "Community & Goodwill", "Overhead"];
@@ -41,6 +41,7 @@ function CostRow({
   onDelete: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const { activeSeason } = useFarm();
 
   const handleLongPress = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -58,11 +59,12 @@ function CostRow({
     >
       <View style={styles.costRowMain}>
         <View style={styles.costRowLeft}>
-          <Text style={styles.costDate}>{formatDate(cost.cost_date)}</Text>
           <Text style={styles.costDesc} numberOfLines={expanded ? undefined : 1}>
             {cost.description}
           </Text>
-          <CategoryChip category={cost.cost_category} />
+          <Text style={styles.costDate} numberOfLines={1}>
+            {cost.section_id ? getSeasonBlockName(activeSeason, cost.section_id) : "Whole farm"} · {cost.cost_category} · {formatDate(cost.cost_date)}
+          </Text>
         </View>
         <View style={styles.costRowRight}>
           <Text style={styles.costAmount}>{formatKES(cost.amount_kes)}</Text>
@@ -90,7 +92,7 @@ function CostRow({
           {cost.section_id && (
             <Text style={styles.costDetailItem}>
               <Text style={styles.costDetailLabel}>Section: </Text>
-              {cost.section_id === "section-a" ? "Section A" : cost.section_id === "section-b" ? "Section B" : "Both"}
+              {getSeasonBlockName(activeSeason, cost.section_id)}
             </Text>
           )}
           {cost.product_name && (
@@ -172,9 +174,19 @@ export default function CostsScreen() {
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : 0;
 
-  const filtered = activeFilter === "All"
-    ? seasonCosts
-    : seasonCosts.filter((c) => c.cost_category === activeFilter);
+  const seasonBlocks = getSeasonBlocks(activeSeason);
+  const filters: { key: string; label: string; test: (c: CostEntry) => boolean }[] = [
+    { key: "All", label: "All", test: () => true },
+    ...seasonBlocks.map((block) => ({ key: `block:${block.id}`, label: block.name, test: (c: CostEntry) => c.section_id === block.id })),
+    { key: "farm", label: "Whole farm", test: (c: CostEntry) => !c.section_id },
+    ...FILTER_TABS.filter((tab) => tab !== "All").map((tab) => ({
+      key: `cat:${tab}`,
+      label: tab === "Community & Goodwill" ? "Community" : tab,
+      test: (c: CostEntry) => c.cost_category === tab,
+    })),
+  ];
+  const activeFilterItem = filters.find((item) => item.key === activeFilter) ?? filters[0];
+  const filtered = seasonCosts.filter(activeFilterItem.test);
 
   const sortedCosts = [...filtered].sort(
     (a, b) => new Date(b.cost_date).getTime() - new Date(a.cost_date).getTime()
@@ -268,30 +280,6 @@ export default function CostsScreen() {
         </View>
       </View>
 
-      {/* Category Breakdown */}
-      {sortedCategories.length > 0 && (
-        <View style={styles.catBreakdown}>
-          {sortedCategories.map(([cat, amount]) => {
-            const colors = CATEGORY_COLORS[cat] || { bg: COLORS.borderLight, text: COLORS.textSecondary };
-            const pct = (amount / maxCategoryAmt) * 100;
-            const pctOfTotal = totalSpent > 0 ? ((amount / totalSpent) * 100).toFixed(0) : "0";
-            return (
-              <Pressable key={cat} onPress={() => setActiveFilter(cat)} style={styles.catItem}>
-                <View style={styles.catItemHeader}>
-                  <View style={[styles.catDot, { backgroundColor: colors.text }]} />
-                  <Text style={styles.catItemName} numberOfLines={1}>{cat}</Text>
-                  <Text style={styles.catItemPct}>{pctOfTotal}%</Text>
-                  <Text style={styles.catItemAmt}>{formatKES(amount)}</Text>
-                </View>
-                <View style={styles.catBarBg}>
-                  <View style={[styles.catBarFill, { width: `${pct}%`, backgroundColor: colors.text }]} />
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-
       {/* Category Filter Tabs */}
       <ScrollView
         horizontal
@@ -299,18 +287,17 @@ export default function CostsScreen() {
         contentContainerStyle={styles.filterTabs}
         style={styles.filterScrollContainer}
       >
-        {FILTER_TABS.map((tab) => {
-          const isActive = activeFilter === tab;
-          const shortTab = tab === "Community & Goodwill" ? "Community" : tab;
+        {filters.map((item) => {
+          const isActive = activeFilter === item.key;
           return (
             <Pressable
-              key={tab}
-              onPress={() => setActiveFilter(tab)}
+              key={item.key}
+              onPress={() => setActiveFilter(item.key)}
               style={[styles.filterTab, isActive && styles.filterTabActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
             >
-              <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
-                {shortTab}
-              </Text>
+              <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>{item.label}</Text>
             </Pressable>
           );
         })}
@@ -339,11 +326,8 @@ export default function CostsScreen() {
             <Ionicons name="wallet-outline" size={40} color={COLORS.border} />
             <Text style={styles.emptyTitle}>No costs recorded</Text>
             <Text style={styles.emptySubtitle}>
-              {activeFilter !== "All" ? `No ${activeFilter} entries yet` : "Start tracking your farm expenses"}
+              {activeFilter !== "All" ? `No ${activeFilterItem.label} entries yet` : "Tap + at the top to add your first cost"}
             </Text>
-            <Pressable style={styles.emptyAddBtn} onPress={() => router.push("/add-cost")}>
-              <Text style={styles.emptyAddBtnText}>Add First Entry</Text>
-            </Pressable>
           </View>
         }
       />
