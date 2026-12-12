@@ -149,6 +149,13 @@ function AddStockModal({ onClose, onSubmit, seasonId, farmId }: { onClose: () =>
           <TextInput style={styles.input} value={productName} onChangeText={setProductName} placeholder="e.g. Metameta" placeholderTextColor={COLORS.textMuted} />
 
           <Text style={styles.fieldLabel}>Category</Text>
+          <View style={styles.quickChipRow}>
+            {["Fungicide", "Pesticide", "Fertilizer", "Foliar feed", "Seed", "Other"].map((item) => (
+              <Pressable key={item} style={[styles.quickChip, category === item && styles.quickChipActive]} onPress={() => setCategory(item)} accessibilityRole="button" accessibilityState={{ selected: category === item }}>
+                <Text style={[styles.quickChipText, category === item && styles.quickChipTextActive]}>{item}</Text>
+              </Pressable>
+            ))}
+          </View>
           <TextInput style={styles.input} value={category} onChangeText={setCategory} placeholder="Fungicide" placeholderTextColor={COLORS.textMuted} />
 
           <View style={styles.rowFields}>
@@ -160,6 +167,14 @@ function AddStockModal({ onClose, onSubmit, seasonId, farmId }: { onClose: () =>
               <Text style={styles.fieldLabel}>Unit</Text>
               <TextInput style={styles.input} value={unit} onChangeText={setUnit} placeholder="L / kg" placeholderTextColor={COLORS.textMuted} />
             </View>
+          </View>
+
+          <View style={styles.quickChipRow}>
+            {["L", "kg", "bags", "pcs", "g", "ml"].map((item) => (
+              <Pressable key={item} style={[styles.quickChip, unit === item && styles.quickChipActive]} onPress={() => setUnit(item)} accessibilityRole="button" accessibilityState={{ selected: unit === item }}>
+                <Text style={[styles.quickChipText, unit === item && styles.quickChipTextActive]}>{item}</Text>
+              </Pressable>
+            ))}
           </View>
 
           <Text style={styles.fieldLabel}>Price per Unit (KES)</Text>
@@ -422,6 +437,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.text,
   },
+  quickChipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  quickChip: { minHeight: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.cardBg, alignItems: "center", justifyContent: "center" },
+  quickChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  quickChipText: { fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.textSecondary },
+  quickChipTextActive: { color: COLORS.white },
   input: {
     backgroundColor: COLORS.background,
     borderWidth: 1.5,

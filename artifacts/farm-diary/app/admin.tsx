@@ -201,7 +201,7 @@ export default function AdminScreen() {
     <>
       <ScrollView
         style={styles.container}
-        contentContainerStyle={{ paddingTop: topPad, paddingBottom: 60 }}
+        contentContainerStyle={{ paddingTop: topPad, paddingBottom: 60 + insets.bottom }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />}
       >
         {/* Header */}

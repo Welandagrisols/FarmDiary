@@ -8,7 +8,7 @@ import COLORS, { CARD_SHADOW } from "@/constants/colors";
 import { seasonCropLabel } from "@/lib/season-crops";
 import { CropBlock, formatDate, formatKES, getSeasonBlocks, SeasonRecord } from "@/lib/storage";
 import * as Haptics from "expo-haptics";
-import { PENDING_SALE_STATUSES, seasonFinance } from "@/lib/season-finance";
+import { pendingSalesForSeason, seasonFinance } from "@/lib/season-finance";
 import { useSeasonSales } from "@/lib/use-season-sales";
 
 function statusColor(status: SeasonRecord["status"]) {
@@ -164,7 +164,7 @@ function EditSeasonModal({ season, onClose, onSave }: {
 export default function SeasonControlScreen() {
   const insets = useSafeAreaInsets();
   const { seasons, activeSeason, activeFarm, switchSeason, closeActiveSeason, reopenActiveSeason, updateActiveSeason, costs, harvestRecords, plannedBudget } = useFarm();
-  const { sales: seasonSales, canViewFinancials } = useSeasonSales(activeFarm?.id, activeSeason?.id);
+  const { sales: seasonSales, canViewFinancials, loading: salesLoading, error: salesError } = useSeasonSales(activeFarm?.id, activeSeason?.id);
   const [closing, setClosing] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
@@ -193,12 +193,21 @@ export default function SeasonControlScreen() {
 
   const handleClose = () => {
     if (!activeSeason) return;
-    const pending = seasonSales.filter((sale) => PENDING_SALE_STATUSES.includes(sale.status));
-    const pendingValue = seasonFinance({ seasonId: activeSeason.id, costs: [], harvest: [], sales: pending, includeHarvestRevenue: false }).pendingSalesValue;
-    const pendingWarning = pending.length > 0
-      ? `\n\n${pending.length} sale${pending.length === 1 ? " is" : "s are"} still waiting to be checked (${formatKES(pendingValue)}). They are not in this cycle's revenue yet. Check them first if you want them included.`
-      : "";
-    Alert.alert("Close Season", `Close "${activeSeason.season_name}"?\n\nThis marks the season as completed. Its costs, activities, observations and harvests become read-only until you reopen it. All recorded data is preserved.${pendingWarning}`, [
+    if (salesLoading || salesError) {
+      Alert.alert("Checking sales", "Sales are still being checked. Wait a moment and try again once they have loaded.");
+      return;
+    }
+    const pending = pendingSalesForSeason(seasonSales, activeSeason.id);
+    if (pending.length > 0) {
+      const pendingValue = seasonFinance({ seasonId: activeSeason.id, costs: [], harvest: [], sales: pending, includeHarvestRevenue: false }).pendingSalesValue;
+      Alert.alert(
+        "Can't close yet",
+        `${pending.length} sale${pending.length === 1 ? " is" : "s are"} still waiting for POS confirmation or approval (${formatKES(pendingValue)}).\n\nConfirm or resolve ${pending.length === 1 ? "it" : "them"} in Sales first, then close the season.`,
+        [{ text: "OK" }],
+      );
+      return;
+    }
+    Alert.alert("Close Season", `Close "${activeSeason.season_name}"?\n\nThis marks the season as completed. Its costs, activities, observations and harvests become read-only until you reopen it. All recorded data is preserved.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Close Season",

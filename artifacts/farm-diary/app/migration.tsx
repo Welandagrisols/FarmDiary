@@ -90,7 +90,7 @@ export default function MigrationScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: topPadding }]}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 60 + insets.bottom }]} showsVerticalScrollIndicator={false}>
         <View style={styles.iconCircle}>
           <Ionicons name="checkmark-circle" size={48} color={COLORS.primary} />
         </View>
