@@ -1,5 +1,5 @@
 // FarmDiary design tokens (see docs/improvements/DESIGN.md).
-// Soft grey-green screens, white cards with a soft shadow, a brand green, and one near-black "ink" for hero cards.
+// Soft grey-green screens, white cards with a soft shadow, a brand green, and one deep forest-green "ink" for hero cards.
 const COLORS = {
   // brand
   primary: "#187E36",
@@ -8,7 +8,7 @@ const COLORS = {
   primarySurface: "#D6F5D9",
   primaryText: "#024819",
   // ink: dark hero cards and active filter pills
-  ink: "#141D16",
+  ink: "#0E3B1C",
   inkText: "#FFFFFF",
   inkMuted: "rgba(255,255,255,0.68)",
   inkLine: "rgba(255,255,255,0.15)",
