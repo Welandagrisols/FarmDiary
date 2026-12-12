@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { relatedCostsForLog } from "@/lib/activity-costs";
+import { costsForBlock } from "@/lib/season-finance";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Platform,
 } from "react-native";
@@ -302,11 +303,12 @@ export default function CostBreakdownScreen() {
   const activeTab = sectionTab < sectionTabs.length ? sectionTab : 0;
   const activeBlockId = activeTab === 0 ? null : seasonBlocks[activeTab - 1]?.id ?? null;
 
-  // Records saved against the whole farm (no block) are shared costs and show under every block.
+  // Records saved against the whole farm (no block) are shared costs. A block's view shows only
+  // its acreage share of them, so the blocks add up to the farm total instead of double-counting.
   const filteredCosts = useMemo(() => {
     if (!activeBlockId) return seasonCosts;
-    return seasonCosts.filter((c) => c.section_id === activeBlockId || !c.section_id);
-  }, [seasonCosts, activeBlockId]);
+    return costsForBlock(seasonCosts, activeBlockId, seasonBlocks);
+  }, [seasonCosts, activeBlockId, seasonBlocks]);
 
   const filteredLogs = useMemo(() => {
     if (!activeBlockId) return seasonLogs;
