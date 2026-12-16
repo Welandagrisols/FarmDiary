@@ -16,6 +16,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFarm } from "@/context/FarmContext";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
+import { confirmChange } from "@/lib/confirm-change";
 import { getFarmRole, type FarmRole } from "@/lib/sales-storage";
 import { canManageLabourCosts } from "@/lib/labour-access";
 import { formatKES, getSeasonBlockName, getSeasonBlocks, isPrePlanting, ProductUsed } from "@/lib/storage";
@@ -244,7 +245,9 @@ export default function EditActivityScreen() {
     const rosterWorker = workers.find((worker) => worker.id === workerId);
     const savedAssignment = log.worker_assignments?.find((worker) => worker.worker_id === workerId);
     const name = rosterWorker?.name || savedAssignment?.worker_name || "";
-    return name ? { worker_id: workerId, worker_name: name, days_worked: Number(daysWorked) || 0 } : null;
+    return name
+      ? { worker_id: workerId, worker_name: name, days_worked: Number(daysWorked) || 0, ...(savedAssignment?.is_lead ? { is_lead: true } : {}) }
+      : null;
   }).filter((worker): worker is NonNullable<typeof worker> => worker !== null);
   const totalWorkerCount = selectedWorkerIds.length + (Number(numWorkers) || 0);
   const combinedWorkerNames = [...selectedWorkers.map((worker) => worker.worker_name), workerNames.trim()]
@@ -357,6 +360,7 @@ export default function EditActivityScreen() {
       Alert.alert("Update cost ledger?", body, [{ text: "Cancel", style: "cancel" }, { text: "Save", onPress: () => { void save(); } }]);
       return;
     }
+    if (!(await confirmChange("activity record"))) return;
     await save();
   };
 

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import COLORS from "@/constants/colors";
+import { confirmChange } from "@/lib/confirm-change";
 import { useFarm } from "@/context/FarmContext";
 import { createPlot, listPlots, updatePlot } from "@/lib/soil-storage";
 
@@ -47,6 +48,7 @@ export default function AddPlotScreen() {
       acres = Number(area.replace(",", "."));
       if (!Number.isFinite(acres) || acres <= 0) { Alert.alert("Check the size", "Size must be a number above zero, or leave it empty."); return; }
     }
+    if (editing && !(await confirmChange("plot"))) return;
     setSaving(true);
     try {
       if (editing) await updatePlot(id!, { name: trimmed, area_acres: acres, description: description.trim() || null });

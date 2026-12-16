@@ -131,7 +131,7 @@ export default function ActivityLogDetailModal({ log, onClose, onDelete }: Props
                       ? namedAssignments.map((assignment) => (
                         <InfoRow
                           key={assignment.worker_id}
-                          label="Named worker"
+                          label={assignment.is_lead ? "Team lead" : "Named worker"}
                           value={`${assignment.worker_name} · ${assignment.days_worked} ${assignment.days_worked === 1 ? "day" : "days"}`}
                         />
                       ))

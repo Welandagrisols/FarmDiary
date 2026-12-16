@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import COLORS from "@/constants/colors";
 import { useFarm } from "@/context/FarmContext";
@@ -10,9 +10,7 @@ export function BrandRow({ showFarm = true }: { showFarm?: boolean }) {
   return (
     <View style={styles.row}>
       <View style={styles.brand}>
-        <View style={styles.mark}>
-          <Ionicons name="leaf" size={15} color={COLORS.white} />
-        </View>
+        <Image source={require("@/assets/images/agrisols-mark.png")} style={styles.mark} resizeMode="contain" accessibilityLabel="Agrisols" />
         <Text style={styles.name}>FarmDiary</Text>
       </View>
       {showFarm && activeFarm?.name ? (
@@ -28,7 +26,7 @@ export function BrandRow({ showFarm = true }: { showFarm?: boolean }) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20, minHeight: 32, gap: 12 },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  mark: { width: 28, height: 28, borderRadius: 14, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
+  mark: { width: 24, height: 32 },
   name: { fontFamily: "Manrope_700Bold", fontSize: 15, color: COLORS.text, letterSpacing: -0.2 },
   farmChip: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: COLORS.muted, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6 },
   farmText: { flexShrink: 1, fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.textSecondary },

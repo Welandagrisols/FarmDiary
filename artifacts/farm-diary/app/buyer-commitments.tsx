@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
+import { confirmChange } from "@/lib/confirm-change";
 import { useFarm } from "@/context/FarmContext";
 import { getFarmRole, getSales, type FarmRole, type SaleRecord } from "@/lib/sales-storage";
 import {
@@ -142,6 +143,7 @@ export default function BuyerCommitmentsScreen() {
     const problem = validateCommitment(form);
     if (problem) { Alert.alert("Check the details", problem); return; }
     if (!farmId) return;
+    if (editingId && !(await confirmChange("buyer commitment"))) return;
     setSaving(true);
     try {
       const details = {

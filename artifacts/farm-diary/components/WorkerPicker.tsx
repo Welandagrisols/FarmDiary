@@ -9,6 +9,8 @@ interface WorkerPickerProps {
   selectedIds: string[];
   onToggle: (workerId: string) => void;
   loading?: boolean;
+  leadId?: string | null;
+  onSetLead?: (workerId: string | null) => void;
 }
 
 export default function WorkerPicker({
@@ -16,12 +18,14 @@ export default function WorkerPicker({
   selectedIds,
   onToggle,
   loading = false,
+  leadId = null,
+  onSetLead,
 }: WorkerPickerProps) {
   return (
     <View style={styles.container}>
       <View style={styles.heading}>
         <Text style={styles.label}>Named workers</Text>
-        <Text style={styles.count}>{selectedIds.length} selected</Text>
+        <Text style={styles.count}>{selectedIds.length} selected{onSetLead && selectedIds.length ? " · tap ☆ for team lead" : ""}</Text>
       </View>
       {loading ? (
         <ActivityIndicator size="small" color={COLORS.primary} />
@@ -47,6 +51,16 @@ export default function WorkerPicker({
                 <Text numberOfLines={1} style={[styles.optionText, selected && styles.optionTextSelected]}>
                   {worker.name}
                 </Text>
+                {selected && onSetLead ? (
+                  <Pressable
+                    onPress={() => onSetLead(leadId === worker.id ? null : worker.id)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={leadId === worker.id ? `${worker.name} is team lead. Tap to remove` : `Make ${worker.name} team lead`}
+                  >
+                    <Ionicons name={leadId === worker.id ? "star" : "star-outline"} size={18} color={leadId === worker.id ? COLORS.amber : COLORS.textMuted} />
+                  </Pressable>
+                ) : null}
               </Pressable>
             );
           })}

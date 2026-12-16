@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     backgroundColor: COLORS.amberLight,
   },
-  overdueStripText: { flex: 1, fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.amber },
+  overdueStripText: { flex: 1, fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.amberDark },
   recentCard: {
     backgroundColor: COLORS.cardBg,
     borderRadius: 20,

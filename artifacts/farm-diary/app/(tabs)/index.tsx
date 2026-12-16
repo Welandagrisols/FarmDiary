@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
   summaryLink: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", paddingVertical: 4 },
   summaryLinkText: { fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.accentOnInk },
   attentionCard: { gap: 6, padding: 12, borderRadius: 14, backgroundColor: COLORS.amberLight },
-  attentionTitle: { fontFamily: "Manrope_700Bold", fontSize: 13, color: COLORS.amber, textTransform: "uppercase", letterSpacing: 0.5 },
+  attentionTitle: { fontFamily: "Manrope_700Bold", fontSize: 13, color: COLORS.amberDark, textTransform: "uppercase", letterSpacing: 0.5 },
   attentionRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 },
   attentionText: { flex: 1, fontFamily: "Manrope_600SemiBold", fontSize: 14, color: COLORS.text },
   stageLine: { fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 20, color: COLORS.text },

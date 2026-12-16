@@ -127,6 +127,7 @@ export default function SalesScreen() {
   const [showAllSales, setShowAllSales] = useState(false);
 
   const [buyerName, setBuyerName] = useState("");
+  const [buyerContact, setBuyerContact] = useState("");
   const [quantityKg, setQuantityKg] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [unitPriceSource, setUnitPriceSource] = useState<"empty" | "manual" | "commitment">("empty");
@@ -313,6 +314,16 @@ export default function SalesScreen() {
       .slice(0, 4);
   }, [sales]);
   const isWalkInBuyer = buyerName.trim().toLocaleLowerCase() === WALK_IN_BUYER.toLocaleLowerCase();
+  // Buyers already used in earlier sales: a few letters suggest them, and a name not on the list
+  // is a new buyer, so an optional phone or ID can be added.
+  const knownBuyers = Array.from(new Set(
+    sales.map((sale) => sale.buyer_name.trim()).filter((name) => name && name.toLocaleLowerCase() !== WALK_IN_BUYER.toLocaleLowerCase()),
+  ));
+  const typedBuyer = buyerName.trim().toLocaleLowerCase();
+  const buyerMatches = typedBuyer && !isWalkInBuyer
+    ? knownBuyers.filter((name) => name.toLocaleLowerCase().startsWith(typedBuyer) && name.toLocaleLowerCase() !== typedBuyer).slice(0, 5)
+    : [];
+  const isNewBuyer = Boolean(typedBuyer) && !isWalkInBuyer && !knownBuyers.some((name) => name.toLocaleLowerCase() === typedBuyer);
   const commitmentSuggestion = useMemo(() => {
     if (!buyerName.trim() || isWalkInBuyer || !seasonId || commitmentsLoading || commitmentsLookupFailed
       || (mustSelectSaleBlock && !resolvedSaleBlockId)) {
@@ -350,6 +361,8 @@ export default function SalesScreen() {
       setUnitPriceSource("empty");
     }
     setBuyerName(value);
+    const earlier = sales.find((sale) => sale.buyer_name.trim().toLocaleLowerCase() === value.trim().toLocaleLowerCase() && sale.buyer_contact);
+    setBuyerContact(earlier?.buyer_contact ?? "");
   };
   const handleSaleBlockChange = (blockId: string | null) => {
     if (unitPriceSource === "commitment") {
@@ -452,6 +465,7 @@ export default function SalesScreen() {
         blockId: resolvedSaleBlockId,
         productName,
         buyerName,
+        buyerContact: isNewBuyer || buyerContact ? buyerContact : "",
         quantityKg: qty,
         unitPriceKes: price,
         discountKes: discountAmount,
@@ -461,6 +475,7 @@ export default function SalesScreen() {
       const { sale, queued } = result;
       setSales((previous) => [sale, ...previous.filter((item) => item.id !== sale.id)]);
       setBuyerName("");
+      setBuyerContact("");
       setQuantityKg("");
       setUnitPrice("");
       setUnitPriceSource("empty");
@@ -807,15 +822,37 @@ export default function SalesScreen() {
                   </Pressable>
                 </View>
               ) : (
-                <TextInput
-                  style={styles.input}
-                  value={buyerName}
-                  onChangeText={handleBuyerNameChange}
-                  placeholder="Buyer name"
-                  placeholderTextColor={COLORS.textMuted}
-                  accessibilityLabel="Buyer name"
-                  testID="sale-buyer-name"
-                />
+                <>
+                  <TextInput
+                    style={styles.input}
+                    value={buyerName}
+                    onChangeText={handleBuyerNameChange}
+                    placeholder="Buyer name or business"
+                    placeholderTextColor={COLORS.textMuted}
+                    accessibilityLabel="Buyer name"
+                    testID="sale-buyer-name"
+                  />
+                  {buyerMatches.length ? (
+                    <View style={styles.chipRow}>
+                      {buyerMatches.map((name) => (
+                        <Pressable key={name} style={styles.chip} onPress={() => handleBuyerNameChange(name)} accessibilityRole="button">
+                          <Text style={styles.chipText}>{name}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                  {isNewBuyer ? (
+                    <TextInput
+                      style={styles.input}
+                      value={buyerContact}
+                      onChangeText={setBuyerContact}
+                      placeholder="Phone or ID (optional)"
+                      placeholderTextColor={COLORS.textMuted}
+                      accessibilityLabel="Buyer phone or ID, optional"
+                      testID="sale-buyer-contact"
+                    />
+                  ) : null}
+                </>
               )}
               <View style={styles.row}>
                 <View style={styles.flexField}>

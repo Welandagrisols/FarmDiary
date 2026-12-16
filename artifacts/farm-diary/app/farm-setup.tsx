@@ -7,6 +7,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFarm } from "@/context/FarmContext";
 import COLORS from "@/constants/colors";
+import { confirmChange } from "@/lib/confirm-change";
 import * as Haptics from "expo-haptics";
 
 const LEASE_OPTIONS = ["Leased", "Owned", "Managed", "Community"];
@@ -43,6 +44,7 @@ export default function FarmSetupScreen() {
       return;
     }
 
+    if (isEdit && !(await confirmChange("farm"))) return;
     setSaving(true);
     try {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);

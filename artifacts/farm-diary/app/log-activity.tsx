@@ -21,7 +21,7 @@ import COLORS from "@/constants/colors";
 import { INVENTORY_MASTER, SEASON_SEED } from "@/constants/farmData";
 import { resolveInputSubcategory } from "@/lib/cost-subcategory";
 import { formatKES, getSeasonBlocks, getSeasonBlockName, isPrePlanting } from "@/lib/storage";
-import type { CostEntry, FarmWorker } from "@/lib/storage";
+import type { CostEntry, FarmWorker, HarvestRecord } from "@/lib/storage";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import WorkerPicker from "@/components/WorkerPicker";
 import IrrigationFields from "@/components/IrrigationFields";
@@ -30,6 +30,8 @@ import type { IrrigationInput } from "@/lib/irrigation";
 import { getFarmWorkers } from "@/lib/supabase-storage";
 import { getFarmRole, type FarmRole } from "@/lib/sales-storage";
 import { canManageLabourCosts as roleCanManageLabourCosts } from "@/lib/labour-access";
+import { loadLastDailyRate, saveLastDailyRate } from "@/lib/labour-defaults";
+import { blockCropTemplate } from "@/lib/season-crops";
 import * as Haptics from "expo-haptics";
 
 const WEATHER_OPTIONS = ["Sunny", "Cloudy", "Light Rain", "Heavy Rain"];
@@ -42,6 +44,24 @@ const OPERATION_CATEGORIES = [
   { id: "scouting", label: "Crop check", icon: "search-outline" as const },
   { id: "other", label: "Other", icon: "ellipsis-horizontal-outline" as const },
 ];
+
+// Fertilizer (soil top-dressing) has no category of its own, so it is saved as "other" with this name.
+// Spray covers pesticide, fungicide and foliar feed.
+const FERTILIZER_NAME = "Top-dressing / Fertilizer";
+type QuickChip = { key: string; label: string; hint?: string; category: string; name?: string; icon: React.ComponentProps<typeof Ionicons>["name"] };
+const QUICK_PRIMARY_CHIPS: QuickChip[] = [
+  { key: "spray", label: "Spray", hint: "Pesticide, fungicide, foliar", category: "pest_disease_control", icon: "bug-outline" },
+  { key: "fertilizer", label: "Fertilizer", hint: "Top-dressing", category: "other", name: FERTILIZER_NAME, icon: "nutrition-outline" },
+  { key: "weeding", label: "Weeding", category: "weeding", icon: "leaf-outline" },
+  { key: "irrigation", label: "Watering", category: "irrigation", icon: "water-outline" },
+  { key: "harvest", label: "Harvest", category: "harvesting", icon: "basket-outline" },
+];
+const QUICK_MORE_CHIPS: QuickChip[] = [
+  { key: "scouting", label: "Crop check", category: "scouting", icon: "search-outline" },
+  { key: "land", label: "Land preparation", category: "land_preparation", icon: "construct-outline" },
+  { key: "other", label: "Other", category: "other", icon: "ellipsis-horizontal-outline" },
+];
+const HARVEST_UNITS = ["kg", "crates", "bags"];
 
 interface ProductRow {
   name: string;
@@ -92,28 +112,36 @@ const localDateKey = (date: Date) => {
 
 export default function LogActivityScreen() {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ activityId?: string }>();
-  const { logActivity, addCostEntry, activeSeason, currentSchedule, farmId, inventory } = useFarm();
+  const params = useLocalSearchParams<{ activityId?: string; type?: string; blockId?: string }>();
+  const { logActivity, addCostEntry, addHarvestEntry, activeFarm, activeSeason, currentSchedule, farmId, inventory } = useFarm();
   const seasonBlocks = getSeasonBlocks(activeSeason);
 
   const preSelected = params.activityId
     ? currentSchedule.find((a) => a.id === params.activityId)
     : null;
 
+  // Opened from a one-tap chip on the Log tab or Home (?type=spray&blockId=…).
+  const startChip = !preSelected
+    ? [...QUICK_PRIMARY_CHIPS, ...QUICK_MORE_CHIPS].find((chip) => chip.key === params.type)
+    : undefined;
+  const startBlockId = !preSelected && params.blockId && seasonBlocks.some((block) => block.id === params.blockId)
+    ? params.blockId
+    : null;
+
   const [step, setStep] = useState(1);
   const [showFullDetails, setShowFullDetails] = useState(false);
-  const [showQuickDetails, setShowQuickDetails] = useState(Boolean(preSelected?.plannedProducts.length));
-  const [showQuickMaterials, setShowQuickMaterials] = useState(false);
+  const [showQuickDetails, setShowQuickDetails] = useState(Boolean(preSelected?.plannedProducts.length) || ["spray", "fertilizer", "irrigation"].includes(startChip?.key ?? ""));
+  const [showQuickMaterials, setShowQuickMaterials] = useState(startChip?.key === "fertilizer");
   const [showQuickCosts, setShowQuickCosts] = useState(false);
-  const [activityType, setActivityType] = useState<"planned" | "other" | "historical">(preSelected ? "planned" : "planned");
+  const [activityType, setActivityType] = useState<"planned" | "other" | "historical">(preSelected ? "planned" : "other");
   const [selectedActivityId, setSelectedActivityId] = useState<string>(preSelected?.id ?? "");
-  const [customActivityName, setCustomActivityName] = useState("");
-  const [operationCategory, setOperationCategory] = useState("other");
+  const [customActivityName, setCustomActivityName] = useState(startChip?.name ?? "");
+  const [operationCategory, setOperationCategory] = useState(startChip?.category ?? "other");
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(
-    preSelected?.blockId ?? (seasonBlocks.length === 1 ? seasonBlocks[0].id : null),
+    preSelected?.blockId ?? startBlockId ?? (seasonBlocks.length === 1 ? seasonBlocks[0].id : null),
   );
   const [blockSelectionMade, setBlockSelectionMade] = useState(
-    Boolean(preSelected) || seasonBlocks.length <= 1,
+    Boolean(preSelected) || Boolean(startBlockId) || seasonBlocks.length <= 1,
   );
   const [date, setDate] = useState(() => localDateKey(new Date()));
   const [showCustomDateInput, setShowCustomDateInput] = useState(false);
@@ -138,9 +166,15 @@ export default function LogActivityScreen() {
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]);
   const [farmRole, setFarmRole] = useState<FarmRole>("none");
   const [dailyRate, setDailyRate] = useState("");
+  const [rateTouched, setRateTouched] = useState(false);
+  const [leadWorkerId, setLeadWorkerId] = useState<string | null>(null);
+  const [kgPerUnit, setKgPerUnit] = useState("");
+  const [shift, setShift] = useState<"full" | "half" | "hours" | null>(null);
+  const [hoursEach, setHoursEach] = useState("");
+  const [showCostOverride, setShowCostOverride] = useState(false);
   const [daysWorked, setDaysWorked] = useState("");
   const [workQuantity, setWorkQuantity] = useState("");
-  const [workUnit, setWorkUnit] = useState("");
+  const [workUnit, setWorkUnit] = useState(startChip?.key === "harvest" ? "kg" : "");
   const [laborMode, setLaborMode] = useState<"per_day" | "per_acre" | "per_pump">("per_day");
   const [acresWorked, setAcresWorked] = useState("");
   const [ratePerAcre, setRatePerAcre] = useState("");
@@ -153,6 +187,8 @@ export default function LogActivityScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [partialSavePending, setPartialSavePending] = useState(false);
   const pendingActivityIdRef = useRef<string | null>(null);
+  const pendingHarvestRef = useRef<Omit<HarvestRecord, "id" | "created_at"> | null>(null);
+  const harvestSavedRef = useRef(false);
   const pendingCostEntriesRef = useRef<Omit<CostEntry, "id" | "created_at">[] | null>(null);
   const completedCostIndexesRef = useRef(new Set<number>());
   const pendingInventoryWarningRef = useRef<string | null>(null);
@@ -187,6 +223,16 @@ export default function LogActivityScreen() {
     return () => { active = false; };
   }, [farmId]);
 
+  // Pre-fill the labour rate with the last one used on this phone (never overwrites what is typed).
+  useEffect(() => {
+    let active = true;
+    if (!farmId) return () => { active = false; };
+    loadLastDailyRate(farmId).then((rate) => {
+      if (active && rate) setDailyRate((current) => current || String(rate));
+    });
+    return () => { active = false; };
+  }, [farmId]);
+
   const selectedActivity = selectedActivityId
     ? currentSchedule.find((a) => a.id === selectedActivityId)
     : null;
@@ -204,7 +250,9 @@ export default function LogActivityScreen() {
       ? customActivityName
       : selectedOperation?.label ?? customActivityName;
   const canManageLabourCostEntries = roleCanManageLabourCosts(farmRole);
-  const showQuickProducts = operationCategory === "pest_disease_control" || showQuickMaterials || products.length > 0;
+  const isFertilizer = operationCategory === "other" && customActivityName === FERTILIZER_NAME;
+  const isHarvest = operationCategory === "harvesting";
+  const showQuickProducts = operationCategory === "pest_disease_control" || isFertilizer || showQuickMaterials || products.length > 0;
 
   const calculatedLaborCost = Math.round(
     laborMode === "per_day"
@@ -234,7 +282,22 @@ export default function LogActivityScreen() {
     setSelectedWorkerIds((current) => current.includes(workerId)
       ? current.filter((id) => id !== workerId)
       : [...current, workerId]);
+    setLeadWorkerId((lead) => (lead === workerId ? null : lead));
   };
+
+  // Suggested daily pay: each selected worker's own rate, else the farm default.
+  const farmDefaultRate = Number(activeFarm?.default_daily_rate_kes) || 0;
+  const suggestedRate = (() => {
+    const rates = workers
+      .filter((worker) => selectedWorkerIds.includes(worker.id))
+      .map((worker) => Number(worker.daily_rate_kes) || farmDefaultRate)
+      .filter((rate) => rate > 0);
+    if (rates.length) return Math.round(rates.reduce((sum, rate) => sum + rate, 0) / rates.length);
+    return farmDefaultRate;
+  })();
+  useEffect(() => {
+    if (!rateTouched && suggestedRate > 0) setDailyRate(String(suggestedRate));
+  }, [suggestedRate, rateTouched]);
 
   const productCost = products.reduce((sum, p) => {
     const qty = parseFloat(p.qty) || 0;
@@ -376,6 +439,16 @@ export default function LogActivityScreen() {
       return;
     }
 
+    const harvestUnitIsWeight = measuredUnit === "kg";
+    if (isHarvest && measuredQuantity && measuredQuantity > 0 && !harvestUnitIsWeight && !(Number(kgPerUnit) > 0)) {
+      Alert.alert("Weight needed", `Enter the weight of one ${measuredUnit === "crates" ? "crate" : "bag"} in kg, so the harvest record has a total.`);
+      return;
+    }
+
+    if (farmId && laborMode === "per_day" && Number(dailyRate) > 0) {
+      void saveLastDailyRate(farmId, Number(dailyRate));
+    }
+
     setSubmitting(true);
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -434,6 +507,7 @@ export default function LogActivityScreen() {
             worker_id: worker.id,
             worker_name: worker.name,
             days_worked: Number(daysWorked) || 0,
+            ...(worker.id === leadWorkerId ? { is_lead: true } : {}),
           })),
           days_worked: parseFloat(daysWorked) || 0,
           work_quantity: measuredQuantity,
@@ -515,6 +589,27 @@ export default function LogActivityScreen() {
             });
           }
         }
+
+        const harvestBlockId = sectionId || seasonBlocks[0]?.id || null;
+        if (isHarvest && measuredQuantity && measuredQuantity > 0 && harvestBlockId && (measuredUnit === "kg" || Number(kgPerUnit) > 0)) {
+          const perUnit = measuredUnit === "kg" ? 1 : Number(kgPerUnit);
+          pendingHarvestRef.current = {
+            farm_id: farmId,
+            season_id: activeSeasonId,
+            section_id: harvestBlockId,
+            harvest_date: date,
+            bags: measuredQuantity,
+            kg_per_bag: perUnit,
+            total_kg: Math.round(measuredQuantity * perUnit * 100) / 100,
+            price_per_bag_kes: 0,
+            total_revenue_kes: 0,
+            unit: measuredUnit,
+            buyer: null,
+            notes: "Added from the activity log",
+            activity_log_id: result.record.id,
+          };
+          harvestSavedRef.current = false;
+        }
       }
 
       await savePendingRecords(
@@ -523,9 +618,16 @@ export default function LogActivityScreen() {
         (cost) => addCostEntry(cost),
       );
 
+      if (pendingHarvestRef.current && !harvestSavedRef.current) {
+        await addHarvestEntry(pendingHarvestRef.current);
+        harvestSavedRef.current = true;
+      }
+
       const inventoryWarning = pendingInventoryWarningRef.current;
       pendingActivityIdRef.current = null;
       pendingCostEntriesRef.current = null;
+      pendingHarvestRef.current = null;
+      harvestSavedRef.current = false;
       completedCostIndexesRef.current.clear();
       pendingInventoryWarningRef.current = null;
       setPartialSavePending(false);
@@ -595,6 +697,52 @@ export default function LogActivityScreen() {
     const quickDates = getQuickDates();
     const today = quickDates[0]?.value ?? date;
     const yesterday = quickDates[1]?.value ?? today;
+
+    const isChipActive = (chip: QuickChip) => {
+      if (chip.key === "fertilizer") return isFertilizer;
+      if (chip.key === "other") return operationCategory === "other" && !isFertilizer;
+      return operationCategory === chip.category;
+    };
+    const chooseChip = (chip: QuickChip) => {
+      // Don't leave a harvest unit behind (it would be saved with no quantity) when switching away.
+      if (chip.key !== "harvest" && HARVEST_UNITS.includes(workUnit) && !workQuantity.trim()) setWorkUnit("");
+      setActivityType((current) => (current === "historical" ? "historical" : "other"));
+      setOperationCategory(chip.category);
+      setCustomActivityName(chip.name ?? (customActivityName === FERTILIZER_NAME ? "" : customActivityName));
+      if (chip.key === "spray") setShowQuickDetails(true);
+      if (chip.key === "fertilizer") { setShowQuickDetails(true); setShowQuickMaterials(true); }
+      if (chip.key === "irrigation") setShowQuickDetails(true);
+      if (chip.key === "harvest") setWorkUnit((current) => current || "kg");
+      Haptics.selectionAsync();
+    };
+    const chooseShift = (next: "full" | "half" | "hours") => {
+      setShift(next);
+      if (next === "full") setDaysWorked("1");
+      if (next === "half") setDaysWorked("0.5");
+      if (next === "hours") {
+        const hours = parseFloat(hoursEach);
+        setDaysWorked(hours > 0 ? String(Math.round((hours / 8) * 100) / 100) : "");
+      }
+      Haptics.selectionAsync();
+    };
+    const changeHours = (value: string) => {
+      setHoursEach(value);
+      const hours = parseFloat(value);
+      setDaysWorked(hours > 0 ? String(Math.round((hours / 8) * 100) / 100) : "");
+    };
+    const selectedBlock = seasonBlocks.find((block) => block.id === selectedBlockId) ?? null;
+    const cropDay = selectedBlock
+      ? Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${selectedBlock.planting_date}T00:00:00Z`)) / 86400000)
+      : NaN;
+    const cropLine = selectedBlock
+      ? [
+          blockCropTemplate(activeSeason, selectedBlock).cropType,
+          selectedBlock.variety && selectedBlock.variety !== "Not planted" ? selectedBlock.variety : "",
+          Number.isFinite(cropDay) ? (cropDay >= 0 ? `Day ${cropDay + 1}` : "Not planted yet") : "",
+        ].filter(Boolean).join(" · ")
+      : "";
+    const workerTotal = selectedWorkerIds.length + (Number(numWorkers) || 0);
+
     return (
       <View style={[styles.container, { paddingTop: topPadding }]}>
         <View style={styles.quickHeader}>
@@ -622,83 +770,78 @@ export default function LogActivityScreen() {
         >
           <View style={styles.quickSection}>
             <Text style={styles.quickSectionTitle}>What work was done?</Text>
-            <View style={styles.quickChipRow}>
-              {[
-                { key: "planned", label: "From today’s plan" },
-                { key: "other", label: "Other work" },
-                { key: "historical", label: "Past work" },
-              ].map((option) => (
-                <Pressable
-                  key={option.key}
-                  style={[styles.quickChoice, activityType === option.key && styles.quickChoiceActive]}
-                  onPress={() => {
-                    setActivityType(option.key as typeof activityType);
-                    Haptics.selectionAsync();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activityType === option.key }}
-                >
-                  <Text style={[styles.quickChoiceText, activityType === option.key && styles.quickChoiceTextActive]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
 
             {activityType === "planned" ? (
-              <View style={styles.quickOptionList}>
-                {currentSchedule.length ? currentSchedule.map((activity) => (
-                  <Pressable
-                    key={activity.id}
-                    style={[styles.quickActivityChoice, selectedActivityId === activity.id && styles.quickActivityChoiceActive]}
-                    onPress={() => { handleActivitySelect(activity.id); Haptics.selectionAsync(); }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: selectedActivityId === activity.id }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.quickActivityName} numberOfLines={1}>{activity.name}</Text>
-                      <Text style={styles.quickActivityMeta}>{activity.blockName} · {activity.plannedDate}</Text>
-                    </View>
-                    <Ionicons
-                      name={selectedActivityId === activity.id ? "checkmark-circle" : "ellipse-outline"}
-                      size={22}
-                      color={selectedActivityId === activity.id ? COLORS.primary : COLORS.textMuted}
-                    />
-                  </Pressable>
-                )) : (
-                  <Text style={styles.quickHint}>There are no planned activities. Choose “Other work” to continue.</Text>
-                )}
-              </View>
+              <>
+                <View style={styles.quickOptionList}>
+                  {currentSchedule.length ? currentSchedule.map((activity) => (
+                    <Pressable
+                      key={activity.id}
+                      style={[styles.quickActivityChoice, selectedActivityId === activity.id && styles.quickActivityChoiceActive]}
+                      onPress={() => { handleActivitySelect(activity.id); Haptics.selectionAsync(); }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: selectedActivityId === activity.id }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.quickActivityName} numberOfLines={1}>{activity.name}</Text>
+                        <Text style={styles.quickActivityMeta}>{activity.blockName} · {activity.plannedDate}</Text>
+                      </View>
+                      <Ionicons
+                        name={selectedActivityId === activity.id ? "checkmark-circle" : "ellipse-outline"}
+                        size={22}
+                        color={selectedActivityId === activity.id ? COLORS.primary : COLORS.textMuted}
+                      />
+                    </Pressable>
+                  )) : (
+                    <Text style={styles.quickHint}>There are no planned activities. Choose the type of work instead.</Text>
+                  )}
+                </View>
+                <Pressable
+                  style={styles.quickTextLink}
+                  onPress={() => setActivityType("other")}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="grid-outline" size={16} color={COLORS.primary} />
+                  <Text style={styles.quickTextLinkText}>Choose the type of work instead</Text>
+                </Pressable>
+              </>
             ) : (
               <>
-                <Text style={styles.quickFieldLabel}>Type of work</Text>
                 <View style={styles.quickCategoryGrid}>
-                  {OPERATION_CATEGORIES.map((category) => (
+                  {QUICK_PRIMARY_CHIPS.map((chip) => (
                     <Pressable
-                      key={category.id}
-                      style={[styles.quickCategory, operationCategory === category.id && styles.quickCategoryActive]}
-                    onPress={() => {
-                      setOperationCategory(category.id);
-                      if (category.id === "pest_disease_control") setShowQuickDetails(true);
-                      Haptics.selectionAsync();
-                    }}
+                      key={chip.key}
+                      style={[styles.quickCategory, styles.quickBigChip, isChipActive(chip) && styles.quickCategoryActive]}
+                      onPress={() => chooseChip(chip)}
                       accessibilityRole="button"
-                      accessibilityState={{ selected: operationCategory === category.id }}
-                      accessibilityLabel={category.label}
-                      testID={`activity-category-${category.id}`}
+                      accessibilityState={{ selected: isChipActive(chip) }}
+                      accessibilityLabel={chip.label}
+                      testID={`activity-chip-${chip.key}`}
                     >
-                      <Ionicons
-                        name={category.icon}
-                        size={20}
-                        color={operationCategory === category.id ? COLORS.white : COLORS.primary}
-                      />
-                      <Text style={[styles.quickCategoryText, operationCategory === category.id && styles.quickCategoryTextActive]}>
-                        {category.label}
-                      </Text>
+                      <Ionicons name={chip.icon} size={22} color={isChipActive(chip) ? COLORS.white : COLORS.primary} />
+                      <Text style={[styles.quickCategoryText, isChipActive(chip) && styles.quickCategoryTextActive]}>{chip.label}</Text>
+                      {chip.hint ? (
+                        <Text style={[styles.quickChipHint, isChipActive(chip) && styles.quickChipHintActive]}>{chip.hint}</Text>
+                      ) : null}
                     </Pressable>
                   ))}
                 </View>
-                {operationCategory === "other" ? (
+                <View style={styles.quickChipRow}>
+                  {QUICK_MORE_CHIPS.map((chip) => (
+                    <Pressable
+                      key={chip.key}
+                      style={[styles.quickChoice, isChipActive(chip) && styles.quickChoiceActive]}
+                      onPress={() => chooseChip(chip)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isChipActive(chip) }}
+                      accessibilityLabel={chip.label}
+                      testID={`activity-category-${chip.category}`}
+                    >
+                      <Text style={[styles.quickChoiceText, isChipActive(chip) && styles.quickChoiceTextActive]}>{chip.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {operationCategory === "other" && !isFertilizer ? (
                   <>
                     <Text style={styles.quickFieldLabel}>Name this work</Text>
                     <TextInput
@@ -712,6 +855,31 @@ export default function LogActivityScreen() {
                     />
                   </>
                 ) : null}
+                {currentSchedule.length > 0 ? (
+                  <Pressable
+                    style={styles.quickTextLink}
+                    onPress={() => setActivityType("planned")}
+                    accessibilityRole="button"
+                    testID="activity-from-plan"
+                  >
+                    <Ionicons name="calendar-outline" size={16} color={COLORS.primary} />
+                    <Text style={styles.quickTextLinkText}>Or pick from today’s plan ({currentSchedule.length})</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={styles.quickTextLink}
+                  onPress={() => setActivityType((current) => (current === "historical" ? "other" : "historical"))}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: activityType === "historical" }}
+                  testID="activity-past-work"
+                >
+                  <Ionicons
+                    name={activityType === "historical" ? "checkbox" : "square-outline"}
+                    size={18}
+                    color={COLORS.primary}
+                  />
+                  <Text style={styles.quickTextLinkText}>This was done earlier (past work)</Text>
+                </Pressable>
               </>
             )}
           </View>
@@ -756,6 +924,8 @@ export default function LogActivityScreen() {
               ))}
             </View>
 
+            {cropLine ? <Text style={styles.quickCropLine}>{cropLine}</Text> : null}
+
             <View style={styles.quickDateDisplayRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.quickFieldLabel}>Date</Text>
@@ -798,12 +968,67 @@ export default function LogActivityScreen() {
           </View>
 
           <View style={styles.quickSection}>
-            <Text style={styles.quickSectionTitle}>People and work done</Text>
+            <Text style={styles.quickSectionTitle}>{isHarvest ? "Harvest and people" : "People and work done"}</Text>
+
+            {isHarvest ? (
+              <View style={styles.quickHarvestBox}>
+                <Text style={styles.quickFieldLabel}>How much was picked?</Text>
+                <View style={styles.quickInputRow}>
+                  <View style={styles.quickInputColumn}>
+                    <TextInput
+                      style={styles.quickNumberInput}
+                      value={workQuantity}
+                      onChangeText={setWorkQuantity}
+                      keyboardType="decimal-pad"
+                      placeholder="0"
+                      placeholderTextColor={COLORS.textMuted}
+                      accessibilityLabel="Amount picked"
+                      testID="activity-harvest-quantity"
+                    />
+                  </View>
+                  <View style={[styles.quickChipRow, { flex: 1.4, alignItems: "center" }]}>
+                    {HARVEST_UNITS.map((unit) => (
+                      <Pressable
+                        key={unit}
+                        style={[styles.quickChoice, workUnit === unit && styles.quickChoiceActive]}
+                        onPress={() => { setWorkUnit(unit); Haptics.selectionAsync(); }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: workUnit === unit }}
+                      >
+                        <Text style={[styles.quickChoiceText, workUnit === unit && styles.quickChoiceTextActive]}>{unit}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+                {workUnit !== "kg" && Number(workQuantity) > 0 ? (
+                  <View style={styles.quickInputRow}>
+                    <View style={styles.quickInputColumn}>
+                      <Text style={styles.quickFieldLabel}>Weight of one {workUnit === "crates" ? "crate" : "bag"} (kg)</Text>
+                      <TextInput
+                        style={styles.quickNumberInput}
+                        value={kgPerUnit}
+                        onChangeText={setKgPerUnit}
+                        keyboardType="decimal-pad"
+                        placeholder="e.g. 60"
+                        placeholderTextColor={COLORS.textMuted}
+                        accessibilityLabel="Weight of one crate or bag in kilograms"
+                      />
+                    </View>
+                  </View>
+                ) : null}
+                <Text style={styles.quickHint}>
+                  {Number(workQuantity) > 0 ? "A harvest record is created from this." : "Leave blank if it has not been weighed yet."}
+                </Text>
+              </View>
+            ) : null}
+
             <WorkerPicker
               workers={workers}
               selectedIds={selectedWorkerIds}
               onToggle={toggleWorker}
               loading={workersLoading}
+              leadId={leadWorkerId}
+              onSetLead={setLeadWorkerId}
             />
             <View style={styles.quickInputRow}>
               <View style={styles.quickInputColumn}>
@@ -825,7 +1050,7 @@ export default function LogActivityScreen() {
                 <TextInput
                   style={styles.quickNumberInput}
                   value={daysWorked}
-                  onChangeText={setDaysWorked}
+                  onChangeText={(value) => { setDaysWorked(value); setShift(null); }}
                   keyboardType="decimal-pad"
                   placeholder="0"
                   placeholderTextColor={COLORS.textMuted}
@@ -833,34 +1058,118 @@ export default function LogActivityScreen() {
                 />
               </View>
             </View>
-            <View style={styles.quickInputRow}>
-              <View style={styles.quickInputColumn}>
-                <Text style={styles.quickFieldLabel}>Work completed (optional)</Text>
-                <TextInput
-                  style={styles.quickNumberInput}
-                  value={workQuantity}
-                  onChangeText={setWorkQuantity}
-                  keyboardType="decimal-pad"
-                  placeholder="Optional"
-                  placeholderTextColor={COLORS.textMuted}
-                  accessibilityLabel="Amount of work completed"
-                />
-              </View>
-              <View style={styles.quickInputColumn}>
-                <Text style={styles.quickFieldLabel}>Unit</Text>
-                <TextInput
-                  style={styles.quickNumberInput}
-                  value={workUnit}
-                  onChangeText={setWorkUnit}
-                  placeholder="Acres, rows…"
-                  placeholderTextColor={COLORS.textMuted}
-                  accessibilityLabel="Unit of work completed"
-                />
-              </View>
+
+            <Text style={styles.quickFieldLabel}>Shift (fills in the days)</Text>
+            <View style={styles.quickChipRow}>
+              {([["full", "Full day"], ["half", "Half day"], ["hours", "Hours"]] as const).map(([key, label]) => (
+                <Pressable
+                  key={key}
+                  style={[styles.quickChoice, shift === key && styles.quickChoiceActive]}
+                  onPress={() => chooseShift(key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: shift === key }}
+                  testID={`activity-shift-${key}`}
+                >
+                  <Text style={[styles.quickChoiceText, shift === key && styles.quickChoiceTextActive]}>{label}</Text>
+                </Pressable>
+              ))}
             </View>
-            <Text style={styles.quickHint}>
-              Enter the crew and work amount when known. Leave them blank if you do not know.
-            </Text>
+            {shift === "hours" ? (
+              <View style={styles.quickInputRow}>
+                <View style={styles.quickInputColumn}>
+                  <Text style={styles.quickFieldLabel}>Hours each (8 hours = 1 day)</Text>
+                  <TextInput
+                    style={styles.quickNumberInput}
+                    value={hoursEach}
+                    onChangeText={changeHours}
+                    keyboardType="decimal-pad"
+                    placeholder="e.g. 4"
+                    placeholderTextColor={COLORS.textMuted}
+                    accessibilityLabel="Hours worked by each person"
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {workerTotal > 0 ? (
+              canManageLabourCostEntries ? (
+                <View style={styles.quickCostBox}>
+                  {laborMode === "per_day" ? (
+                    <View style={styles.quickInputRow}>
+                      <View style={styles.quickInputColumn}>
+                        <Text style={styles.quickFieldLabel}>Pay per person per day (KES)</Text>
+                        <TextInput
+                          style={styles.quickNumberInput}
+                          value={dailyRate}
+                          onChangeText={(value) => { setRateTouched(true); setDailyRate(value); }}
+                          keyboardType="decimal-pad"
+                          placeholder="e.g. 500"
+                          placeholderTextColor={COLORS.textMuted}
+                          accessibilityLabel="Daily pay per person in KES"
+                          testID="activity-daily-rate"
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+                  <Text style={styles.quickCostTotal}>Labour cost: {formatKES(laborCost)}</Text>
+                  {laborMode === "per_day" && !(Number(dailyRate) > 0) ? (
+                    <Text style={styles.quickHint}>Enter the daily pay. A manager can set a default in Farm Team.</Text>
+                  ) : null}
+                  <Pressable
+                    style={styles.quickTextLink}
+                    onPress={() => setShowCostOverride((visible) => !visible)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="create-outline" size={16} color={COLORS.primary} />
+                    <Text style={styles.quickTextLinkText}>{showCostOverride ? "Use the calculated cost" : "Change the amount"}</Text>
+                  </Pressable>
+                  {showCostOverride ? (
+                    <View style={styles.amountRow}>
+                      <Text style={styles.kesPre}>KES</Text>
+                      <TextInput
+                        style={[styles.input, { flex: 1 }]}
+                        value={totalLaborCostInput}
+                        onChangeText={setTotalLaborCostInput}
+                        keyboardType="decimal-pad"
+                        placeholder="Total labour cost"
+                        placeholderTextColor={COLORS.textMuted}
+                        accessibilityLabel="Total labour cost override in KES"
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                <Text style={styles.quickHint}>The labour cost for this work is recorded by a manager.</Text>
+              )
+            ) : null}
+
+            {!isHarvest ? (
+              <View style={styles.quickInputRow}>
+                <View style={styles.quickInputColumn}>
+                  <Text style={styles.quickFieldLabel}>Work completed (optional)</Text>
+                  <TextInput
+                    style={styles.quickNumberInput}
+                    value={workQuantity}
+                    onChangeText={setWorkQuantity}
+                    keyboardType="decimal-pad"
+                    placeholder="Optional"
+                    placeholderTextColor={COLORS.textMuted}
+                    accessibilityLabel="Amount of work completed"
+                  />
+                </View>
+                <View style={styles.quickInputColumn}>
+                  <Text style={styles.quickFieldLabel}>Unit</Text>
+                  <TextInput
+                    style={styles.quickNumberInput}
+                    value={workUnit}
+                    onChangeText={setWorkUnit}
+                    placeholder="Acres, rows…"
+                    placeholderTextColor={COLORS.textMuted}
+                    accessibilityLabel="Unit of work completed"
+                  />
+                </View>
+              </View>
+            ) : null}
           </View>
 
           <Pressable
@@ -1549,6 +1858,8 @@ export default function LogActivityScreen() {
               selectedIds={selectedWorkerIds}
               onToggle={toggleWorker}
               loading={workersLoading}
+              leadId={leadWorkerId}
+              onSetLead={setLeadWorkerId}
             />
             <Text style={styles.fieldHint}>Days worked apply to each selected person.</Text>
 
@@ -1634,7 +1945,7 @@ export default function LogActivityScreen() {
                 {laborMode === "per_day" && (
                   <>
                     <Text style={styles.fieldLabel}>Daily Rate per Worker (KES)</Text>
-                    <TextInput style={styles.input} value={dailyRate} onChangeText={setDailyRate}
+                    <TextInput style={styles.input} value={dailyRate} onChangeText={(value) => { setRateTouched(true); setDailyRate(value); }}
                       keyboardType="numeric" placeholder="0" placeholderTextColor={COLORS.textMuted} />
                     <Text style={styles.fieldHint}>{totalWorkerCount} workers × KES {dailyRate}/day × {daysWorked} day(s)</Text>
                   </>
@@ -1923,6 +2234,15 @@ const styles = StyleSheet.create({
   quickSectionTitle: { fontFamily: "Manrope_700Bold", fontSize: 18, color: COLORS.text },
   quickFieldLabel: { fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.textSecondary },
   quickChipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  quickBigChip: { flexBasis: "30%", minHeight: 76, gap: 3 },
+  quickChipHint: { fontFamily: "Manrope_400Regular", fontSize: 10, color: COLORS.textMuted, textAlign: "center" },
+  quickChipHintActive: { color: COLORS.white },
+  quickTextLink: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
+  quickTextLinkText: { fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.primary },
+  quickCropLine: { fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.textSecondary },
+  quickHarvestBox: { gap: 8, padding: 12, borderRadius: 12, backgroundColor: COLORS.primarySurface },
+  quickCostBox: { gap: 8, padding: 12, borderRadius: 12, backgroundColor: COLORS.primarySurface },
+  quickCostTotal: { fontFamily: "Manrope_700Bold", fontSize: 16, color: COLORS.text },
   quickChoice: {
     minHeight: 42,
     justifyContent: "center",

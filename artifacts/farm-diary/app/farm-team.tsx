@@ -16,7 +16,8 @@ import { router } from "expo-router";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
 import { useFarm } from "@/context/FarmContext";
 import { farmTeamApi } from "@/lib/api";
-import { addFarmWorker, getFarmWorkers, setFarmWorkerActive } from "@/lib/supabase-storage";
+import { addFarmWorker, getFarmWorkers, setFarmWorkerActive, setFarmWorkerRate } from "@/lib/supabase-storage";
+import { confirmChange } from "@/lib/confirm-change";
 import type { FarmWorker } from "@/lib/storage";
 import { createRequestSequence } from "@/lib/request-sequence";
 
@@ -37,7 +38,7 @@ const ROLE_OPTIONS: { value: TeamRole; label: string }[] = [
 
 export default function FarmTeamScreen() {
   const insets = useSafeAreaInsets();
-  const { activeFarm } = useFarm();
+  const { activeFarm, updateActiveFarm } = useFarm();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [workers, setWorkers] = useState<FarmWorker[]>([]);
   const [currentRole, setCurrentRole] = useState("none");
@@ -49,6 +50,9 @@ export default function FarmTeamScreen() {
   const [saving, setSaving] = useState(false);
   const [savingWorker, setSavingWorker] = useState(false);
   const [showArchivedWorkers, setShowArchivedWorkers] = useState(false);
+  const [defaultRate, setDefaultRate] = useState("");
+  const [workerRates, setWorkerRates] = useState<Record<string, string>>({});
+  const [savingRate, setSavingRate] = useState(false);
   const teamLoadRequest = useRef(createRequestSequence());
 
   const topPadding = Platform.OS === "web" ? 60 : insets.top + 8;
@@ -133,6 +137,56 @@ export default function FarmTeamScreen() {
         },
       },
     ]);
+  };
+
+  // Keep the pay boxes in step with what is saved.
+  useEffect(() => {
+    const saved = Number(activeFarm?.default_daily_rate_kes);
+    setDefaultRate(saved > 0 ? String(saved) : "");
+  }, [activeFarm?.id, activeFarm?.default_daily_rate_kes]);
+  useEffect(() => {
+    setWorkerRates(Object.fromEntries(workers.map((worker) => [worker.id, Number(worker.daily_rate_kes) > 0 ? String(worker.daily_rate_kes) : ""])));
+  }, [workers]);
+
+  const handleSaveDefaultRate = async () => {
+    const trimmed = defaultRate.trim();
+    const value = trimmed ? Number(trimmed) : null;
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+      Alert.alert("Check the pay", "Enter the daily pay as a number, for example 500.");
+      return;
+    }
+    const saved = Number(activeFarm?.default_daily_rate_kes) || null;
+    if (value === saved) return;
+    if (saved !== null && !(await confirmChange("pay rate"))) { setDefaultRate(String(saved)); return; }
+    setSavingRate(true);
+    try {
+      await updateActiveFarm({ default_daily_rate_kes: value });
+    } catch (error: any) {
+      Alert.alert("Could not save the pay rate", error?.message || "Try again.");
+    } finally {
+      setSavingRate(false);
+    }
+  };
+
+  const handleSaveWorkerRate = async (worker: FarmWorker) => {
+    const trimmed = (workerRates[worker.id] ?? "").trim();
+    const value = trimmed ? Number(trimmed) : null;
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+      Alert.alert("Check the pay", "Enter the daily pay as a number, for example 500.");
+      return;
+    }
+    const saved = Number(worker.daily_rate_kes) || null;
+    if (value === saved) return;
+    if (saved !== null && !(await confirmChange("pay rate"))) {
+      setWorkerRates((current) => ({ ...current, [worker.id]: String(saved) }));
+      return;
+    }
+    try {
+      const updated = await setFarmWorkerRate(worker, value);
+      setWorkers((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+    } catch (error: any) {
+      Alert.alert("Could not save the pay rate", error?.message || "Try again.");
+    }
   };
 
   const handleAddWorker = async () => {
@@ -284,6 +338,33 @@ export default function FarmTeamScreen() {
       </View>
 
       <View style={styles.card}>
+        <Text style={styles.cardTitle}>Daily pay</Text>
+        <Text style={styles.helperTextLeft}>Used to work out labour cost when work is logged.</Text>
+        <View style={styles.workerInputRow}>
+          <Text style={styles.rateLabel}>KES</Text>
+          <TextInput
+            style={[styles.input, styles.workerInput]}
+            value={defaultRate}
+            onChangeText={setDefaultRate}
+            keyboardType="decimal-pad"
+            placeholder="Pay per person per day"
+            placeholderTextColor={COLORS.textMuted}
+            onEndEditing={handleSaveDefaultRate}
+            accessibilityLabel="Default daily pay in KES"
+            testID="farm-default-rate"
+          />
+          <Pressable
+            style={[styles.addWorkerButton, savingRate && styles.buttonDisabled]}
+            onPress={handleSaveDefaultRate}
+            disabled={savingRate}
+            accessibilityLabel="Save daily pay"
+          >
+            {savingRate ? <ActivityIndicator color={COLORS.white} size="small" /> : <Ionicons name="checkmark" size={22} color={COLORS.white} />}
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.cardTitle}>Worker names</Text>
         <Text style={styles.helperTextLeft}>
           Add names for activity tracking. These workers do not need app accounts.
@@ -317,6 +398,16 @@ export default function FarmTeamScreen() {
               <Ionicons name="person-outline" size={17} color={COLORS.primary} />
             </View>
             <Text style={styles.workerRosterName}>{worker.name}</Text>
+            <TextInput
+              style={styles.workerRateInput}
+              value={workerRates[worker.id] ?? ""}
+              onChangeText={(value) => setWorkerRates((current) => ({ ...current, [worker.id]: value }))}
+              onEndEditing={() => handleSaveWorkerRate(worker)}
+              keyboardType="decimal-pad"
+              placeholder={Number(activeFarm?.default_daily_rate_kes) > 0 ? String(activeFarm?.default_daily_rate_kes) : "Rate"}
+              placeholderTextColor={COLORS.textMuted}
+              accessibilityLabel={`Daily pay for ${worker.name}`}
+            />
             <Pressable
               style={styles.workerRosterAction}
               onPress={() => handleToggleWorker(worker)}
@@ -489,6 +580,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
   },
+  rateLabel: { fontFamily: "Manrope_700Bold", fontSize: 14, color: COLORS.textSecondary },
+  workerRateInput: { width: 84, minHeight: 38, borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, paddingHorizontal: 10, fontFamily: "Manrope_600SemiBold", fontSize: 13, color: COLORS.text, textAlign: "right", backgroundColor: COLORS.cardBg },
   workerRosterName: { flex: 1, fontFamily: "Manrope_600SemiBold", fontSize: 14, color: COLORS.text },
   workerRosterAction: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   emptyRoster: { paddingVertical: 8 },

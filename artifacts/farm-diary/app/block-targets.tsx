@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
+import { confirmChange } from "@/lib/confirm-change";
 import { useFarm } from "@/context/FarmContext";
 import { getFarmRole } from "@/lib/sales-storage";
 import BlockTargetFields from "@/components/BlockTargetFields";
@@ -72,6 +73,7 @@ export default function BlockTargetsScreen() {
         expected_price_kes_per_kg: price !== null ? price : null,
       };
     });
+    if (!(await confirmChange("target"))) return;
     setSaving(true);
     try {
       await updateActiveSeason({ blocks: next });

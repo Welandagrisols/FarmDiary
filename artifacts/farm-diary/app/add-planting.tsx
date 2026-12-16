@@ -1,5 +1,5 @@
 import { localDateISO } from "@/lib/local-date";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +21,8 @@ import { getCropMeta } from "@/constants/cropTemplates";
 import { CROP_TEMPLATES, getTemplate } from "@/constants/farmData";
 import { useFarm } from "@/context/FarmContext";
 import { CropBlock, getSeasonBlocks } from "@/lib/storage";
+import { listPlots } from "@/lib/soil-storage";
+import type { PlotRecord } from "@/lib/soil";
 import BlockTargetFields from "@/components/BlockTargetFields";
 import { targetFieldsForSave, validateTargets } from "@/lib/block-targets";
 
@@ -28,7 +30,7 @@ const today = () => localDateISO();
 
 export default function AddPlantingScreen() {
   const insets = useSafeAreaInsets();
-  const { activeSeason, updateActiveSeason } = useFarm();
+  const { activeFarm, activeSeason, updateActiveSeason } = useFarm();
   const existingBlocks = getSeasonBlocks(activeSeason);
   const defaultTemplateId = existingBlocks.at(-1)?.template_id || activeSeason?.template_id || CROP_TEMPLATES[0].id;
   const [templateId, setTemplateId] = useState(defaultTemplateId);
@@ -40,6 +42,22 @@ export default function AddPlantingScreen() {
   const [targetYieldKg, setTargetYieldKg] = useState("");
   const [expectedPriceKes, setExpectedPriceKes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [plots, setPlots] = useState<PlotRecord[]>([]);
+  const [plotId, setPlotId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!activeFarm?.id) return () => { active = false; };
+    listPlots(activeFarm.id)
+      .then((list) => { if (active) setPlots(list.filter((plot) => !plot.is_archived)); })
+      .catch(() => { /* plots are optional: without them the planting is saved as before */ });
+    return () => { active = false; };
+  }, [activeFarm?.id]);
+  const chosenPlot = plots.find((plot) => plot.id === plotId) ?? null;
+  const usedOnPlot = chosenPlot
+    ? existingBlocks.filter((block) => block.plot_id === chosenPlot.id).reduce((sum, block) => sum + (Number(block.acres) || 0), 0)
+    : 0;
+  const freeOnPlot = chosenPlot?.area_acres ? Math.max(0, chosenPlot.area_acres - usedOnPlot) : null;
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const bottomPadding = Platform.OS === "web" ? 34 : insets.bottom;
@@ -53,6 +71,19 @@ export default function AddPlantingScreen() {
 
   const handleSave = async () => {
     if (!activeSeason || !canSave) return;
+    if (chosenPlot?.area_acres && usedOnPlot + area > chosenPlot.area_acres + 0.001) {
+      const proceed = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          "More than the plot size",
+          `${chosenPlot.name} is ${chosenPlot.area_acres} acres and ${usedOnPlot} acres are already planted this season. Add ${area} more anyway?`,
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: "Add anyway", onPress: () => resolve(true) },
+          ],
+        );
+      });
+      if (!proceed) return;
+    }
 
     const lastBlock = existingBlocks.at(-1);
     const selectedVariety = variety.trim() || defaultVariety || "Not specified";
@@ -61,7 +92,10 @@ export default function AddPlantingScreen() {
       || "LOW";
     const block: CropBlock = {
       id: `block-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      name: `Block ${existingBlocks.length + 1}`,
+      name: chosenPlot
+        ? (existingBlocks.some((item) => item.plot_id === chosenPlot.id) ? `${chosenPlot.name} · ${getTemplate(templateId).cropType}` : chosenPlot.name)
+        : `Block ${existingBlocks.length + 1}`,
+      ...(chosenPlot ? { plot_id: chosenPlot.id } : {}),
       template_id: templateId,
       variety: selectedVariety,
       planting_date: plantingDate,
@@ -143,6 +177,38 @@ export default function AddPlantingScreen() {
                 <Text style={styles.blockHint}>The name is assigned automatically.</Text>
               </View>
             </View>
+
+            {plots.length > 0 ? (
+              <View style={styles.field}>
+                <Text style={styles.label}>Which plot is this on? (optional)</Text>
+                <View style={styles.cropChoices}>
+                  {plots.map((plot) => (
+                    <Pressable
+                      key={plot.id}
+                      style={[styles.cropChoice, plotId === plot.id && styles.cropChoiceActive]}
+                      onPress={() => {
+                        const next = plotId === plot.id ? null : plot.id;
+                        setPlotId(next);
+                        if (next && !acres && plot.area_acres) {
+                          const used = existingBlocks.filter((block) => block.plot_id === plot.id).reduce((sum, block) => sum + (Number(block.acres) || 0), 0);
+                          const free = Math.max(0, plot.area_acres - used);
+                          if (free > 0) setAcres(String(Math.round(free * 100) / 100));
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: plotId === plot.id }}
+                    >
+                      <Text style={[styles.cropChoiceText, plotId === plot.id && styles.cropChoiceTextActive]}>{plot.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {chosenPlot ? (
+                  <Text style={styles.blockHint}>
+                    {freeOnPlot !== null ? `${freeOnPlot} of ${chosenPlot.area_acres} acres still free this season. ` : ""}You can plant more than one crop on a plot.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
 
             <View style={styles.field}>
               <Text style={styles.label}>Crop</Text>
