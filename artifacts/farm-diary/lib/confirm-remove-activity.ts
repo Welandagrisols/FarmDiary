@@ -34,7 +34,7 @@ export function confirmRemoveActivity({ log, linkedCosts, removeActivityLog, rem
   if (linkedCosts.length === 0) {
     Alert.alert(
       "Remove Activity",
-      `Remove "${log.activity_name}"? This marks it as not done. Any separate cost entries stay in the ledger.`,
+      `Remove "${log.activity_name}"? This marks it as not done. Any separate cost entries stay in the ledger, and a harvest record made from it stays in Harvest Records.`,
       [
         { text: "Cancel", style: "cancel" },
         { text: "Remove", style: "destructive", onPress: () => { void run(false); } },
@@ -47,7 +47,7 @@ export function confirmRemoveActivity({ log, linkedCosts, removeActivityLog, rem
   const n = linkedCosts.length;
   Alert.alert(
     "Remove Activity",
-    `Remove "${log.activity_name}"?\n\nIt has ${n} cost ${n === 1 ? "entry" : "entries"} in the ledger (${kes(total)}). What should happen to ${n === 1 ? "it" : "them"}?`,
+    `Remove "${log.activity_name}"?\n\nIt has ${n} cost ${n === 1 ? "entry" : "entries"} in the ledger (${kes(total)}). What should happen to ${n === 1 ? "it" : "them"}? (A harvest record made from this activity stays in Harvest Records.)`,
     [
       { text: "Cancel", style: "cancel" },
       { text: "Keep the costs", onPress: () => { void run(false); } },

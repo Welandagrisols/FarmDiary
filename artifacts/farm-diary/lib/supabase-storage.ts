@@ -371,6 +371,20 @@ export async function setFarmWorkerActive(worker: FarmWorker, isActive: boolean)
   });
 }
 
+export async function setFarmWorkerRate(worker: FarmWorker, rate: number | null): Promise<FarmWorker> {
+  const record = { ...worker, daily_rate_kes: rate };
+  return withWrite("farm_workers", "update", record, async () => {
+    const { data, error } = await supabase
+      .from("farm_workers")
+      .update({ daily_rate_kes: rate })
+      .eq("id", worker.id)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as FarmWorker;
+  });
+}
+
 // ─── Observations ────────────────────────────────────────────
 
 export async function getObservations(farmId?: string, onOfflineFallback?: () => void): Promise<ObservationRecord[]> {

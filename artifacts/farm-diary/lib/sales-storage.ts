@@ -17,6 +17,7 @@ export interface SaleRecord {
   seller_email: string;
   product_name: string;
   buyer_name: string;
+  buyer_contact?: string | null;
   quantity_kg: number;
   unit_price_kes: number;
   discount_kes: number;
@@ -203,6 +204,7 @@ export async function createSale(input: {
   blockId: string | null;
   productName: string;
   buyerName: string;
+  buyerContact?: string;
   quantityKg: number;
   unitPriceKes: number;
   discountKes: number;
@@ -222,6 +224,8 @@ export async function createSale(input: {
     seller_email: user.email || "Farm staff",
     product_name: input.productName,
     buyer_name: input.buyerName.trim(),
+    // Only sent when filled in, so sales keep saving normally even before the new column exists.
+    ...(input.buyerContact?.trim() ? { buyer_contact: input.buyerContact.trim() } : {}),
     quantity_kg: input.quantityKg,
     unit_price_kes: input.unitPriceKes,
     discount_kes: input.discountKes,
