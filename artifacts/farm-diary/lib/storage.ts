@@ -17,6 +17,7 @@ export interface FarmRecord {
   lease_status: string;
   crop_type: string;
   notes: string | null;
+  default_daily_rate_kes?: number | null;
   created_at: string;
 }
 
@@ -88,6 +89,7 @@ export interface FarmWorker {
   farm_id: string;
   name: string;
   is_active: boolean;
+  daily_rate_kes?: number | null;
   created_by?: string | null;
   created_at: string;
 }
@@ -96,6 +98,7 @@ export interface ActivityWorkerAssignment {
   worker_id: string;
   worker_name: string;
   days_worked: number;
+  is_lead?: boolean;
 }
 
 export interface ActivityLog {
@@ -166,6 +169,7 @@ export interface HarvestRecord {
   notes: string | null;
   recorded_by?: string | null;
   recorded_by_email?: string | null;
+  activity_log_id?: string | null;
   created_at: string;
 }
 
@@ -218,6 +222,8 @@ export interface CropBlock {
   template_id?: string;
   target_yield_kg?: number | null;
   expected_price_kes_per_kg?: number | null;
+  /** The permanent plot (land) this planting grows on. Optional; older plantings have none. */
+  plot_id?: string | null;
 }
 
 export interface SeasonRecord {
