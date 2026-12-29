@@ -2,7 +2,7 @@
   "expo": {
     "name": "Agrisols Farm Diary",
     "slug": "farm-diary",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "farmdiary",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.farmdiary.test",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#F2F3F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

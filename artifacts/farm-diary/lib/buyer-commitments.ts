@@ -121,7 +121,9 @@ function salesForPeriod(
     const identityMatch = matchCommitmentBuyerCrop(commitment, sale, cropOfBlock);
     if (!identityMatch.matches) continue;
     const date = dateKey(sale.created_at);
-    const quantityKg = Number(sale.quantity_kg);
+    // Pieces and bunches are not weight.
+    const unit = (sale as { unit?: string }).unit;
+    const quantityKg = unit && unit !== "kg" ? 0 : Number(sale.quantity_kg);
     if (!date || date < from || date > through || !Number.isFinite(quantityKg) || quantityKg <= 0) continue;
     matches.push({
       sale,
