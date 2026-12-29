@@ -46,6 +46,7 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
   const [fixing, setFixing] = useState<SaleRecord | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const [team, setTeam] = useState<PosStaff[] | null>(null);
   const [teamVersion, setTeamVersion] = useState(0);
@@ -186,6 +187,10 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
         {crop ? (
           <>
             <Text style={styles.label}>Quantity ({unit})</Text>
+            <View style={styles.row}>
+              {([["½", "0.5"], ["1", "1"], ["2", "2"], ["5", "5"]] as const).map(([label, value]) =>
+                chip(label, quantity === value, () => { setQuantity(value); setTypedAmount(null); }, value))}
+            </View>
             <TextInput style={styles.input} value={quantity} keyboardType="decimal-pad"
               onChangeText={(value) => { setQuantity(value); setTypedAmount(null); }} accessibilityLabel="Quantity" />
             <Text style={styles.label}>Amount (KES)</Text>
@@ -213,20 +218,20 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
         {Array.from(byStaff).map(([name, row]) => (
           <Text key={name} style={styles.text}>{name}: {row.count} sale{row.count === 1 ? "" : "s"} · {formatKES(row.total)}</Text>
         ))}
-        {todays.map((sale) => (
+        {(showAll ? todays : todays.slice(0, 5)).map((sale) => (
           <View key={sale.id} style={styles.item}>
             <Text style={styles.text}>
               {sale.product_name}{sale.variety ? ` ${sale.variety}` : ""} · {sale.quantity_kg} {sale.unit || "kg"} · {formatKES(sale.total_kes)} · {sale.payment_method}{sale.staff_name ? ` · ${sale.staff_name}` : ""}
             </Text>
-            <View style={styles.row}>
-              <Pressable onPress={() => onPrint(sale)}><Text style={styles.link}>Print</Text></Pressable>
+            <View style={styles.actions}>
+              <Pressable style={styles.action} onPress={() => onPrint(sale)} accessibilityRole="button"><Text style={styles.actionText}>Print</Text></Pressable>
               {mayDelete(sale) ? (
                 <>
                   {VEGETABLES.some((item) => item.name === sale.product_name)
                     && !(sale.payment_method === "debt" && sale.payment_status === "paid") ? (
-                    <Pressable onPress={() => startFix(sale)}><Text style={styles.link}>Fix</Text></Pressable>
+                    <Pressable style={styles.action} onPress={() => startFix(sale)} accessibilityRole="button"><Text style={styles.actionText}>Fix</Text></Pressable>
                   ) : null}
-                  <Pressable onPress={() => setDeleting(deleting === sale.id ? null : sale.id)}>
+                  <Pressable style={[styles.action, styles.actionDelete]} onPress={() => setDeleting(deleting === sale.id ? null : sale.id)} accessibilityRole="button">
                     <Text style={styles.danger}>Delete</Text>
                   </Pressable>
                 </>
@@ -234,7 +239,7 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
             </View>
             {deleting === sale.id ? (
               <>
-                <Text style={styles.danger}>Delete this sale? Tap the reason.</Text>
+                <Text style={[styles.danger, { paddingVertical: 8 }]}>Delete this sale? Tap the reason.</Text>
                 <View style={styles.row}>
                   {REASONS.map((reason) => chip(reason, false, () => void run(async () => {
                     await voidSale(sale.id, staff ? `${reason} (${staff.name})` : reason);
@@ -246,6 +251,11 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
             ) : null}
           </View>
         ))}
+        {todays.length > 5 ? (
+          <Pressable onPress={() => setShowAll((shown) => !shown)} accessibilityRole="button">
+            <Text style={styles.link}>{showAll ? "Show last 5" : `See all (${todays.length})`}</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {owed.length ? (
@@ -278,19 +288,23 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
 
 const styles = StyleSheet.create({
   card: { marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 14, backgroundColor: COLORS.white, gap: 10, ...CARD_SHADOW },
-  title: { fontSize: 16, fontWeight: "700", color: COLORS.text },
+  title: { fontSize: 18, fontWeight: "700", color: COLORS.text },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderWidth: 1, borderColor: COLORS.border, borderRadius: 22 },
   chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: 14, color: COLORS.text },
+  chipText: { fontSize: 16, color: COLORS.text },
   chipTextOn: { color: COLORS.white, fontWeight: "700" },
-  label: { fontSize: 13, color: COLORS.textSecondary },
+  label: { fontSize: 16, color: COLORS.textSecondary },
   input: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, padding: 12, fontSize: 20, color: COLORS.text },
   save: { minHeight: 52, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: COLORS.primary },
   saveText: { color: COLORS.white, fontSize: 16, fontWeight: "700" },
   dim: { opacity: 0.6 },
   item: { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 8, gap: 6 },
-  text: { fontSize: 14, color: COLORS.text },
-  link: { fontSize: 14, color: COLORS.primary, padding: 8 },
-  danger: { fontSize: 14, color: "#b42318", padding: 8 },
+  text: { fontSize: 16, color: COLORS.text },
+  link: { fontSize: 16, color: COLORS.primary, padding: 8 },
+  danger: { fontSize: 16, color: "#b42318" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  action: { minHeight: 44, minWidth: 72, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.border, borderRadius: 10 },
+  actionText: { fontSize: 16, color: COLORS.primary },
+  actionDelete: { marginLeft: "auto", borderColor: "#b42318" },
 });

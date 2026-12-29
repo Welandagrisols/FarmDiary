@@ -61,6 +61,11 @@ function AttentionRow({ icon, text, onPress }: { icon: React.ComponentProps<type
   );
 }
 
+// The Sunmi POS opens on Sales once each time the app starts. Phones stay on Home.
+const IS_SUNMI = Platform.OS === "android"
+  && /sunmi/i.test(`${Platform.constants.Brand} ${Platform.constants.Manufacturer}`);
+let openedSales = false;
+
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const {
@@ -83,6 +88,12 @@ export default function DashboardScreen() {
   const [farmRole, setFarmRole] = useState<FarmRole>("none");
   const [salesLoadError, setSalesLoadError] = useState("");
   const [salesRefreshToken, setSalesRefreshToken] = useState(0);
+
+  useEffect(() => {
+    if (!IS_SUNMI || openedSales || !activeFarm?.id) return;
+    openedSales = true;
+    router.push("/sales");
+  }, [activeFarm?.id]);
 
   useEffect(() => {
     let current = true;

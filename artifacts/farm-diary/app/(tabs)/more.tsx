@@ -126,7 +126,7 @@ export default function MoreScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>People & Sales</Text>
         <View style={styles.menuCard}>
-          <MenuRow icon={<Ionicons name="cart-outline" size={22} color={COLORS.primary} />} label="Sales Control" subtitle="Seller records, approvals, payments and stock reconciliation" color={COLORS.primary} onPress={() => router.push("/sales")} />
+          <MenuRow icon={<Ionicons name="cart-outline" size={22} color={COLORS.primary} />} label="Sales" subtitle="New sales, payments and stock" color={COLORS.primary} onPress={() => router.push("/sales")} />
           {canSeeFinance && (
           <>
           <View style={styles.separator} />

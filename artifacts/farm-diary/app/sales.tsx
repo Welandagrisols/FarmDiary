@@ -642,7 +642,7 @@ export default function SalesScreen() {
   if (!activeFarm || !activeSeason) {
     return (
       <View style={[styles.centered, { paddingTop: topPadding }]}>
-        <Text style={styles.title}>Sales control</Text>
+        <Text style={styles.title}>Sales</Text>
         <Text style={styles.helperText}>Select a farm and active season before recording sales.</Text>
       </View>
     );
@@ -651,7 +651,7 @@ export default function SalesScreen() {
   if (role === "none") {
     return (
       <View style={[styles.centered, { paddingTop: topPadding }]}>
-        <Text style={styles.title}>Sales control</Text>
+        <Text style={styles.title}>Sales</Text>
         <Text style={styles.helperText}>This account does not have a role on the selected farm.</Text>
       </View>
     );
@@ -669,7 +669,7 @@ export default function SalesScreen() {
             <Ionicons name="chevron-back" size={22} color={COLORS.text} />
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Sales control</Text>
+            <Text style={styles.title}>Sales</Text>
             <Text style={styles.subtitle}>{activeFarm.name} · {activeSeason.season_name}</Text>
           </View>
           <View style={styles.roleBadge}><Text style={styles.roleBadgeText}>{roleLabel(role)}</Text></View>
