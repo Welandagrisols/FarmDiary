@@ -5,6 +5,8 @@ import { isNetworkError } from "@/lib/network-errors";
 
 export type FarmRole = "admin" | "owner" | "manager" | "cashier" | "seller" | "storekeeper" | "none";
 export type SaleStatus = "pending_check" | "discount_pending" | "recorded" | "void_requested" | "voided";
+export type PaymentMethod = "mpesa" | "cash" | "bank" | "debt";
+export type SaleUnit = "kg" | "pieces" | "bunches";
 export type LocalSaleSyncState = "queued" | "synced";
 
 export interface SaleRecord {
@@ -22,7 +24,12 @@ export interface SaleRecord {
   unit_price_kes: number;
   discount_kes: number;
   total_kes: number;
-  payment_method: "mpesa" | "cash" | "bank";
+  payment_method: PaymentMethod;
+  unit?: SaleUnit;
+  variety?: "A" | "B" | null;
+  sale_date?: string;
+  payment_status?: "paid" | "unpaid";
+  paid_method?: "mpesa" | "cash" | "bank" | null;
   payment_reference: string | null;
   status: SaleStatus;
   check_note: string | null;
@@ -38,6 +45,8 @@ export interface SaleRecord {
   voided_by_email: string | null;
   void_reason: string | null;
   created_at: string;
+  staff_id?: string | null;
+  staff_name?: string | null;
   /** Client-only queue state; never sent as a database column. */
   localSyncState?: LocalSaleSyncState;
 }
@@ -208,12 +217,17 @@ export async function createSale(input: {
   quantityKg: number;
   unitPriceKes: number;
   discountKes: number;
-  paymentMethod: "mpesa" | "cash" | "bank";
+  paymentMethod: PaymentMethod;
   paymentReference: string;
+  unit?: SaleUnit;
+  variety?: "A" | "B" | null;
+  /** The amount typed by the attendant. Worked out from quantity x price when left out. */
+  totalKes?: number;
+  staff?: { id: string; name: string } | null;
 }): Promise<CreateSaleResult> {
   const user = await getSignedInUser();
   const subtotal = input.quantityKg * input.unitPriceKes;
-  const status: SaleStatus = input.discountKes > 0 ? "discount_pending" : "pending_check";
+  const status: SaleStatus = input.discountKes > 0 ? "discount_pending" : "recorded";
   const record: SaleRecord = {
     id: makeId("sale"),
     receipt_number: `FD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
@@ -222,6 +236,7 @@ export async function createSale(input: {
     block_id: input.blockId,
     seller_id: user.id,
     seller_email: user.email || "Farm staff",
+    ...(input.staff ? { staff_id: input.staff.id, staff_name: input.staff.name } : {}),
     product_name: input.productName,
     buyer_name: input.buyerName.trim(),
     // Only sent when filled in, so sales keep saving normally even before the new column exists.
@@ -229,7 +244,11 @@ export async function createSale(input: {
     quantity_kg: input.quantityKg,
     unit_price_kes: input.unitPriceKes,
     discount_kes: input.discountKes,
-    total_kes: subtotal - input.discountKes,
+    total_kes: input.totalKes ?? subtotal - input.discountKes,
+    unit: input.unit ?? "kg",
+    variety: input.variety ?? null,
+    sale_date: localDateKey(),
+    payment_status: input.paymentMethod === "debt" ? "unpaid" : "paid",
     payment_method: input.paymentMethod,
     payment_reference: input.paymentReference.trim() || null,
     status,
@@ -294,6 +313,17 @@ export async function approveSaleVoid(saleId: string, reason: string) {
     p_sale_id: saleId,
     p_reason: reason.trim(),
   });
+  if (error) throw error;
+}
+
+/** Deletes a wrong sale. It stays in the database as voided, with the reason. Needs internet. */
+export async function voidSale(saleId: string, reason: string) {
+  const { error } = await supabase.rpc("void_sale", { p_sale_id: saleId, p_reason: reason.trim() });
+  if (error) throw error;
+}
+
+export async function markSalePaid(saleId: string, method: "cash" | "mpesa") {
+  const { error } = await supabase.rpc("mark_sale_paid", { p_sale_id: saleId, p_method: method });
   if (error) throw error;
 }
 

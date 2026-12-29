@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CLOSED_SEASON_MESSAGE } from "@/lib/season-rules";
-import * as Print from "expo-print";
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +17,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, type Href } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { SyncBadge } from "@/components/SyncBadge";
+import { QuickSale } from "@/components/QuickSale";
+import type { PosStaff } from "@/lib/pos-staff";
 import { useSync } from "@/context/SyncContext";
 import COLORS, { CARD_SHADOW } from "@/constants/colors";
 import { useFarm } from "@/context/FarmContext";
@@ -30,7 +31,7 @@ import {
   type BuyerCommitment,
 } from "@/lib/buyer-commitments";
 import { blockCropTemplate } from "@/lib/season-crops";
-import { buildSaleReceiptHtml } from "@/lib/sale-receipt";
+import { printSaleReceipt } from "@/lib/print-receipt";
 import { getSalesCapabilities, statusAfterCashierCheck } from "@/lib/sales-access";
 import { isNetworkError } from "@/lib/network-errors";
 import { parseDecimalInput } from "@/lib/numeric-input";
@@ -59,7 +60,7 @@ import {
   markStockIssueIssued,
   recordStockCount,
   recordStockLoss,
-  requestSaleVoid,
+  voidSale,
   requestStockIssue,
   SaleRecord,
   StockCountRecord,
@@ -68,6 +69,7 @@ import {
 } from "@/lib/sales-storage";
 
 type PaymentMethod = "mpesa" | "cash" | "bank";
+
 type ReviewAction = "check" | "discount" | "voidRequest" | "voidApproval";
 interface ReviewRequest {
   action: ReviewAction;
@@ -125,6 +127,8 @@ export default function SalesScreen() {
   const [reason, setReason] = useState("");
   const [showDiscountDetails, setShowDiscountDetails] = useState(false);
   const [showAllSales, setShowAllSales] = useState(false);
+  const [showDetailedSale, setShowDetailedSale] = useState(false);
+  const [posStaff, setPosStaff] = useState<PosStaff | null>(null);
 
   const [buyerName, setBuyerName] = useState("");
   const [buyerContact, setBuyerContact] = useState("");
@@ -201,6 +205,8 @@ export default function SalesScreen() {
     }
   }, [saleContextKey, unitPriceSource]);
 
+  useEffect(() => { setPosStaff(null); }, [activeFarm?.id]);
+
   useEffect(() => () => {
     commitmentLoadRequest.current.next();
   }, []);
@@ -238,12 +244,12 @@ export default function SalesScreen() {
         if (commitmentLoadRequest.current.isCurrent(requestId)) setCommitmentsLoading(false);
       });
     try {
-      const [{ data: { user } }, farmRole] = await Promise.all([
-        supabase.auth.getUser(),
+      const [{ data: { session } }, farmRole] = await Promise.all([
+        supabase.auth.getSession(),
         getFarmRole(activeFarm.id),
       ]);
       if (!commitmentLoadRequest.current.isCurrent(requestId)) return;
-      setCurrentUserId(user?.id || "");
+      setCurrentUserId(session?.user.id || "");
       setRole(farmRole);
       const salesData = await getSales(activeFarm.id, seasonId);
       if (!commitmentLoadRequest.current.isCurrent(requestId)) return;
@@ -449,10 +455,6 @@ export default function SalesScreen() {
       Alert.alert("Check discount", "Discount must be between zero and the sale subtotal.");
       return;
     }
-    if (paymentMethod !== "cash" && !paymentReference.trim()) {
-      Alert.alert("Payment reference required", "Enter the M-Pesa or bank transaction reference.");
-      return;
-    }
     if (activeSeason?.status === "closed") {
       Alert.alert("Crop cycle closed", CLOSED_SEASON_MESSAGE);
       return;
@@ -471,6 +473,7 @@ export default function SalesScreen() {
         discountKes: discountAmount,
         paymentMethod,
         paymentReference,
+        staff: posStaff,
       });
       const { sale, queued } = result;
       setSales((previous) => [sale, ...previous.filter((item) => item.id !== sale.id)]);
@@ -483,10 +486,8 @@ export default function SalesScreen() {
       setShowDiscountDetails(false);
       setPaymentReference("");
       Alert.alert(
-        queued ? "Sale saved on this phone" : "Sale sent to POS",
-        queued
-          ? `${sale.receipt_number} is saved locally and will sync when the connection returns. A different cashier must confirm it before a receipt can be printed.`
-          : `${sale.receipt_number} is synced and waiting for a different cashier to confirm payment on a POS device.`,
+        queued ? "Sale saved on this phone" : "Sale saved",
+        queued ? `${sale.receipt_number} will sync when the internet returns.` : sale.receipt_number,
       );
     } catch (error: any) {
       Alert.alert("Could not record sale", error?.message || "Try again.");
@@ -514,12 +515,10 @@ export default function SalesScreen() {
       return;
     }
     try {
-      await Print.printAsync({
-        html: buildSaleReceiptHtml(sale, activeFarm?.name || "Farm Diary"),
-      });
+      await printSaleReceipt(sale, activeFarm?.name || "Farm Diary");
     } catch (error: any) {
       Alert.alert(
-        "Could not open the print window",
+        "Receipt not printed",
         error?.message || "Check the Android print service or printer connection on this device, then try again.",
       );
     }
@@ -549,7 +548,7 @@ export default function SalesScreen() {
           : sale));
       }
       if (request.action === "discount") await approveSaleDiscount(request.sale.id, checkNote);
-      if (request.action === "voidRequest") await requestSaleVoid(request.sale.id, checkNote);
+      if (request.action === "voidRequest") await voidSale(request.sale.id, checkNote);
       if (request.action === "voidApproval") await approveSaleVoid(request.sale.id, checkNote);
       setReview(null);
       setReason("");
@@ -712,6 +711,31 @@ export default function SalesScreen() {
         ) : null}
 
         {tab === "entry" && role !== "storekeeper" ? (
+          <>
+            <QuickSale
+              farmId={activeFarm.id!}
+              seasonId={activeSeason.id}
+              seasonClosed={activeSeason.status === "closed"}
+              blocks={seasonBlocks.map((block) => ({ id: block.id, crop: cropOfBlock(block.id) || farmProductFallback }))}
+              sales={sales}
+              role={role}
+              userId={currentUserId}
+              onChanged={load}
+              onPrint={handlePrintReceipt}
+              staff={posStaff}
+              onStaffChange={setPosStaff}
+            />
+            {canApproveDiscounts ? (
+              <Pressable style={styles.salesListToggle} onPress={() => setShowDetailedSale((shown) => !shown)} accessibilityRole="button">
+                <Text style={styles.salesListToggleText}>
+                  {showDetailedSale ? "Hide detailed sale" : "Detailed sale (discount, buyer commitment)"}
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : null}
+
+        {tab === "entry" && showDetailedSale && role !== "storekeeper" ? (
           <Pressable
             style={styles.commitmentsLink}
             onPress={() => router.push("/buyer-commitments" as Href)}
@@ -723,7 +747,7 @@ export default function SalesScreen() {
           </Pressable>
         ) : null}
 
-        {tab === "entry" && myPendingSales.length > 0 ? (
+        {tab === "entry" && showDetailedSale && myPendingSales.length > 0 ? (
           <View style={styles.posPendingCard}>
             <Text style={styles.posPendingTitle}>Waiting for cashier confirmation</Text>
             {myPendingSales.slice(0, 3).map((sale) => (
@@ -741,12 +765,12 @@ export default function SalesScreen() {
           </View>
         ) : null}
 
-        {tab === "entry" && role !== "storekeeper" ? (
+        {tab === "entry" && showDetailedSale && role !== "storekeeper" ? (
           <>
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Record sale</Text>
               <Text style={styles.helperTextLeft}>
-                Your account is recorded as the seller. A different cashier must confirm payment on a Sunmi or phone before a receipt is printed.
+                Use this only for a discount or an agreed buyer price.
               </Text>
               <SyncBadge />
               {seasonBlocks.length > 1 ? (
@@ -1001,10 +1025,9 @@ export default function SalesScreen() {
                 </>
               ) : null}
               <Pressable style={[styles.primaryButton, saving && styles.buttonDisabled]} onPress={handleCreateSale} disabled={saving} testID="sale-create">
-                {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Save sale for POS</Text>}
+                {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Save sale</Text>}
               </Pressable>
               <Text style={styles.smallNote}>Send payment to the farm till/paybill or farm account, not a worker’s personal number.</Text>
-              <Text style={styles.smallNote}>Offline phone sales sync when the connection returns. A cashier can confirm and print from any connected POS device.</Text>
             </View>
 
           </>
@@ -1042,11 +1065,11 @@ export default function SalesScreen() {
                     </View>
                   </View>
                   <View style={styles.saleDetails}>
-                    <Text style={styles.saleDetailText}>{sale.quantity_kg} kg × {formatKES(sale.unit_price_kes)}/kg</Text>
+                    <Text style={styles.saleDetailText}>{sale.quantity_kg} {sale.unit || "kg"} × {formatKES(sale.unit_price_kes)}</Text>
                     <Text style={styles.saleTotal}>{formatKES(sale.total_kes)}</Text>
                   </View>
                   <Text style={styles.saleMeta}>
-                    Seller: {sale.seller_email || sale.seller_id.slice(0, 8)}
+                    Served by: {sale.staff_name || sale.seller_email || sale.seller_id.slice(0, 8)}
                     {sale.payment_reference ? ` · Ref: ${sale.payment_reference}` : ` · ${sale.payment_method.toUpperCase()}`}
                   </Text>
                   {checkedAt ? <Text style={styles.saleMeta}>Checked by {sale.checked_by_email || "another team member"} · {new Date(checkedAt).toLocaleString()}</Text> : null}
@@ -1058,7 +1081,7 @@ export default function SalesScreen() {
                   {sale.void_request_reason ? <Text style={styles.saleReason}>Void request: {sale.void_request_reason}</Text> : null}
                   {sale.void_reason ? <Text style={styles.saleReason}>Void approved: {sale.void_reason}</Text> : null}
                   <View style={styles.actionRow}>
-                    {canConfirmSales && !checkedAt && sale.status !== "voided" && sale.status !== "void_requested" && sale.seller_id !== currentUserId ? (
+                    {canConfirmSales && !checkedAt && PENDING_SALE_STATUSES.includes(sale.status) && sale.seller_id !== currentUserId ? (
                       <Pressable
                         style={styles.outlineAction}
                         onPress={() => { setReason(""); setReview({ action: "check", sale }); }}
@@ -1073,9 +1096,9 @@ export default function SalesScreen() {
                         <Text style={styles.outlineActionText}>Approve discount</Text>
                       </Pressable>
                     ) : null}
-                    {isOwnSale && sale.status === "recorded" ? (
+                    {(isOwnSale || canApproveDiscounts) && sale.status === "recorded" ? (
                       <Pressable style={styles.dangerAction} onPress={() => { setReason(""); setReview({ action: "voidRequest", sale }); }}>
-                        <Text style={styles.dangerActionText}>Request void</Text>
+                        <Text style={styles.dangerActionText}>Delete sale</Text>
                       </Pressable>
                     ) : null}
                     {canApproveVoids && sale.status === "void_requested" ? (

@@ -11,6 +11,8 @@ export interface SaleStockInput {
   total_kes?: number | string | null;
   status: string;
   created_at: string;
+  unit?: string | null;
+  sale_date?: string | null;
 }
 
 export interface LossStockInput {
@@ -112,6 +114,11 @@ function localDateKey(value: string | null | undefined): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Only kg sales are weight; pieces and bunches must not reduce kg stock. */
+function saleKg(sale: SaleStockInput): number {
+  return sale.unit && sale.unit !== "kg" ? 0 : numberValue(sale.quantity_kg);
+}
+
 function normalizedName(value: string | null | undefined): string {
   return value?.trim().toLocaleLowerCase() ?? "";
 }
@@ -163,10 +170,10 @@ export function calculateStockReconciliation(
   const harvestedKg = productHarvest.reduce((sum, record) => sum + numberValue(record.total_kg), 0);
   const soldKg = productSales
     .filter((sale) => SOLD_STATUSES.has(sale.status))
-    .reduce((sum, sale) => sum + numberValue(sale.quantity_kg), 0);
+    .reduce((sum, sale) => sum + saleKg(sale), 0);
   const pendingPosKg = productSales
     .filter((sale) => PENDING_STATUSES.has(sale.status))
-    .reduce((sum, sale) => sum + numberValue(sale.quantity_kg), 0);
+    .reduce((sum, sale) => sum + saleKg(sale), 0);
   const lostKg = productLosses.reduce((sum, loss) => sum + numberValue(loss.quantity_kg), 0);
   const issuedKg = productIssues
     .filter((issue) => issue.status === "confirmed")
@@ -178,7 +185,7 @@ export function calculateStockReconciliation(
       b.count_date.localeCompare(a.count_date) || b.created_at.localeCompare(a.created_at)
     )[0] ?? null;
   const expectedStockKg = harvestedKg - soldKg - lostKg - issuedKg;
-  const todaySales = productSales.filter((sale) => localDateKey(sale.created_at) === today);
+  const todaySales = productSales.filter((sale) => localDateKey(sale.sale_date || sale.created_at) === today);
   const todayClosedSales = todaySales.filter((sale) => SOLD_STATUSES.has(sale.status));
   const todayPendingSales = todaySales.filter((sale) => PENDING_STATUSES.has(sale.status));
 
@@ -199,9 +206,9 @@ export function calculateStockReconciliation(
     stockVarianceKg: latestConfirmedCount
       ? expectedStockKg - numberValue(latestConfirmedCount.quantity_kg)
       : null,
-    todaySoldKg: todayClosedSales.reduce((sum, sale) => sum + numberValue(sale.quantity_kg), 0),
+    todaySoldKg: todayClosedSales.reduce((sum, sale) => sum + saleKg(sale), 0),
     todaySalesKes: todayClosedSales.reduce((sum, sale) => sum + numberValue(sale.total_kes), 0),
     todaySalesCount: todayClosedSales.length,
-    todayPendingPosKg: todayPendingSales.reduce((sum, sale) => sum + numberValue(sale.quantity_kg), 0),
+    todayPendingPosKg: todayPendingSales.reduce((sum, sale) => sum + saleKg(sale), 0),
   };
 }
