@@ -10,25 +10,25 @@ import { useAuth } from "@/context/AuthContext";
 import { getFarmRole, type FarmRole } from "@/lib/sales-storage";
 import { supabase } from "@/lib/supabase";
 
-function MenuRow({ icon, label, subtitle, color, onPress, badge }: { icon: React.ReactNode; label: string; subtitle: string; color: string; onPress: () => void; badge?: string }) {
+function MenuRow({ icon, label, detail, color, onPress, badge, wide }: { icon: React.ReactNode; label: string; detail?: string; color: string; onPress: () => void; badge?: string; wide?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.85 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.tile, wide && styles.tileWide, pressed && { opacity: 0.85 }]}>
       <View style={[styles.menuIcon, { backgroundColor: color + "20" }]}>{icon}</View>
-      <View style={styles.menuContent}>
+      <View style={wide ? styles.menuContent : undefined}>
         <Text style={styles.menuLabel}>{label}</Text>
-        <Text style={styles.menuSubtitle}>{subtitle}</Text>
+        {detail ? <Text style={styles.menuSubtitle}>{detail}</Text> : null}
       </View>
       {badge ? <View style={styles.menuBadge}><Text style={styles.menuBadgeText}>{badge}</Text></View> : null}
-      <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
     </Pressable>
   );
 }
 
 export default function MoreScreen() {
   const insets = useSafeAreaInsets();
-  const { inventory, observations, activityLogs, harvestRecords, seasons, activeSeason, activeFarm, farms } = useFarm();
+  const { inventory, observations, harvestRecords, seasons, activeSeason, activeFarm, farms } = useFarm();
   const { user, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [farmRole, setFarmRole] = useState<FarmRole>("none");
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
@@ -69,7 +69,7 @@ export default function MoreScreen() {
   const seasonStatusLabel = activeSeason?.status === "active" ? "Active" : activeSeason?.status === "closed" ? "Closed" : "Planning";
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: topPadding + 8, paddingBottom: bottomPadding + 100 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: topPadding + 8, paddingBottom: bottomPadding + insets.bottom + 130 }}>
       <View style={styles.header}>
         <BrandRow />
         <Text style={styles.screenTitle}>More</Text>
@@ -78,7 +78,7 @@ export default function MoreScreen() {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>My Farms</Text>
-        <Pressable style={styles.farmSwitchCard} onPress={() => router.push("/farm-switcher")}>
+        <Pressable style={styles.farmSwitchCard} onPress={() => router.replace("/farm-picker")}>
           <View style={styles.farmIconWrap}>
             <Ionicons name="leaf" size={22} color={COLORS.primary} />
           </View>
@@ -93,57 +93,69 @@ export default function MoreScreen() {
             <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
           </View>
         </Pressable>
-        <Pressable style={styles.backToPicker} onPress={() => router.replace("/farm-picker")}>
-          <Ionicons name="swap-horizontal-outline" size={16} color={COLORS.primary} />
-          <Text style={styles.backToPickerText}>Go back to farm picker</Text>
+        <Pressable style={styles.detailsToggle} onPress={() => setShowDetails((shown) => !shown)} accessibilityRole="button">
+          <Text style={styles.editFarmText}>{showDetails ? "Hide farm details" : "Farm details"}</Text>
+          <Ionicons name={showDetails ? "chevron-up" : "chevron-down"} size={16} color={COLORS.primary} />
         </Pressable>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Season Control</Text>
-        <View style={styles.menuCard}>
-          <MenuRow icon={<Ionicons name="leaf-outline" size={22} color={COLORS.primary} />} label="Season Control" subtitle={`${activeSeasonName} · ${seasonStatusLabel} · ${seasons.length} season${seasons.length !== 1 ? "s" : ""}`} color={COLORS.primary} onPress={() => router.push("/season-control")} />
+        {showDetails ? (
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}><Ionicons name="location-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Location</Text><Text style={styles.infoValue} numberOfLines={1}>{activeFarm?.location || "—"}</Text></View>
           <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="add-circle-outline" size={22} color={COLORS.teal} />} label="Start New Season" subtitle="Choose crop, variety and planting dates" color={COLORS.teal} onPress={() => router.push("/season-setup")} />
+          <View style={styles.infoRow}><Ionicons name="resize-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Total Area</Text><Text style={styles.infoValue}>{activeFarm?.total_acres ? `${activeFarm.total_acres} acres` : "—"}</Text></View>
           <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="time-outline" size={22} color={COLORS.primaryLight} />} label="Season History" subtitle="Review closed seasons and compare results" color={COLORS.primaryLight} onPress={() => router.push("/season-history")} />
+          <View style={styles.infoRow}><Ionicons name="key-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Ownership</Text><Text style={styles.infoValue}>{activeFarm?.lease_status || "—"}</Text></View>
+          <View style={styles.separator} />
+          <View style={styles.infoRow}><Ionicons name="flower-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Primary Crop</Text><Text style={styles.infoValue}>{activeFarm?.crop_type || "—"}</Text></View>
+          <View style={styles.separator} />
+          <View style={styles.infoRow}><Ionicons name="leaf-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Season</Text><Text style={styles.infoValue}>{activeSeason ? `${activeSeasonName} · ${seasonStatusLabel}` : activeSeasonName}</Text></View>
+          <View style={styles.separator} />
+          <Pressable style={styles.editFarmRow} onPress={() => router.push({ pathname: "/farm-setup", params: { mode: "edit" } })}>
+            <Ionicons name="create-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.editFarmText}>Edit farm details</Text>
+            <Ionicons name="chevron-forward" size={14} color={COLORS.primary} />
+          </Pressable>
         </View>
+        ) : null}
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Field Management</Text>
+        <Text style={styles.sectionTitle}>Sales & Team</Text>
         <View style={styles.menuCard}>
-          <MenuRow icon={<Ionicons name="flask-outline" size={22} color={COLORS.teal} />} label="Inventory" subtitle="Track stock levels and usage" color={COLORS.teal} onPress={() => router.push("/inventory")} badge={lowStockCount > 0 ? `${lowStockCount} low` : undefined} />
-          <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="eye-outline" size={22} color={COLORS.amber} />} label="Observations" subtitle="Daily scouting notes" color={COLORS.amber} onPress={() => router.push("/observations")} badge={criticalObservations > 0 ? `${criticalObservations} alert` : undefined} />
-          <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="analytics-outline" size={22} color={COLORS.primary} />} label="Soil Tests" subtitle="Scan or upload lab reports, by farm or plot" color={COLORS.primary} onPress={() => router.push("/soil")} />
-          <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="grid-outline" size={22} color={COLORS.primaryLight} />} label="Plots" subtitle="Parts of the farm you sample separately" color={COLORS.primaryLight} onPress={() => router.push("/plots")} />
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>People & Sales</Text>
-        <View style={styles.menuCard}>
-          <MenuRow icon={<Ionicons name="cart-outline" size={22} color={COLORS.primary} />} label="Sales" subtitle="New sales, payments and stock" color={COLORS.primary} onPress={() => router.push("/sales")} />
+          <MenuRow icon={<Ionicons name="cart-outline" size={22} color={COLORS.primary} />} label="Sales" detail="New sales, payments and stock" wide color={COLORS.primary} onPress={() => router.push("/sales")} />
           {canSeeFinance && (
           <>
-          <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="people-outline" size={22} color={COLORS.teal} />} label="Farm Team" subtitle="Create personal worker accounts and manage farm roles" color={COLORS.teal} onPress={() => router.push("/farm-team")} />
+          <MenuRow icon={<Ionicons name="people-outline" size={22} color={COLORS.teal} />} label="Farm Team" color={COLORS.teal} onPress={() => router.push("/farm-team")} />
           </>
           )}
         </View>
       </View>
 
       <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Season</Text>
+        <View style={styles.menuCard}>
+          <MenuRow icon={<Ionicons name="leaf-outline" size={22} color={COLORS.primary} />} label="Season Control" detail={`${activeSeasonName} · ${seasonStatusLabel}`} color={COLORS.primary} onPress={() => router.push("/season-control")} />
+          <MenuRow icon={<Ionicons name="add-circle-outline" size={22} color={COLORS.teal} />} label="Start New Season" color={COLORS.teal} onPress={() => router.push("/season-setup")} />
+          <MenuRow icon={<Ionicons name="time-outline" size={22} color={COLORS.primaryLight} />} label="Season History" color={COLORS.primaryLight} onPress={() => router.push("/season-history")} />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Field Management</Text>
+        <View style={styles.menuCard}>
+          <MenuRow icon={<Ionicons name="flask-outline" size={22} color={COLORS.teal} />} label="Inventory" color={COLORS.teal} onPress={() => router.push("/inventory")} badge={lowStockCount > 0 ? `${lowStockCount} low` : undefined} />
+          <MenuRow icon={<Ionicons name="eye-outline" size={22} color={COLORS.amber} />} label="Observations" color={COLORS.amber} onPress={() => router.push("/observations")} badge={criticalObservations > 0 ? `${criticalObservations} alert` : undefined} />
+          <MenuRow icon={<Ionicons name="analytics-outline" size={22} color={COLORS.primary} />} label="Soil Tests" color={COLORS.primary} onPress={() => router.push("/soil")} />
+          <MenuRow icon={<Ionicons name="grid-outline" size={22} color={COLORS.primaryLight} />} label="Plots" color={COLORS.primaryLight} onPress={() => router.push("/plots")} />
+        </View>
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionTitle}>Harvest</Text>
         <View style={styles.menuCard}>
-          <MenuRow icon={<Ionicons name="basket-outline" size={22} color={COLORS.primaryLight} />} label="Harvest Records" subtitle="Log crop-specific units, weight and price" color={COLORS.primaryLight} onPress={() => router.push("/harvest")} badge={harvestRecords.filter((record) => record.season_id === activeSeason?.id).length > 0 ? `${harvestRecords.filter((record) => record.season_id === activeSeason?.id).length} loads` : undefined} />
+          <MenuRow icon={<Ionicons name="basket-outline" size={22} color={COLORS.primaryLight} />} label="Harvest Records" color={COLORS.primaryLight} onPress={() => router.push("/harvest")} badge={harvestRecords.filter((record) => record.season_id === activeSeason?.id).length > 0 ? `${harvestRecords.filter((record) => record.season_id === activeSeason?.id).length} load${harvestRecords.filter((record) => record.season_id === activeSeason?.id).length === 1 ? "" : "s"}` : undefined} />
           {canSeeFinance && (
           <>
-          <View style={styles.separator} />
-          <MenuRow icon={<Ionicons name="bar-chart-outline" size={22} color={COLORS.primary} />} label="Full P&L Report" subtitle="Revenue, cost, and profit for the active season" color={COLORS.primary} onPress={() => router.push("/season-report")} />
+          <MenuRow icon={<Ionicons name="bar-chart-outline" size={22} color={COLORS.primary} />} label="Full P&L Report" color={COLORS.primary} onPress={() => router.push("/season-report")} />
           </>
           )}
         </View>
@@ -154,11 +166,10 @@ export default function MoreScreen() {
         <View style={styles.menuCard}>
           {canSeeFinance && (
             <>
-              <MenuRow icon={<Ionicons name="receipt-outline" size={22} color={COLORS.amber} />} label="Personal Expenses" subtitle="Visitor and personal costs, kept apart from crop costs" color={COLORS.amber} onPress={() => router.push("/personal-expenses")} />
-              <View style={styles.separator} />
+              <MenuRow icon={<Ionicons name="receipt-outline" size={22} color={COLORS.amber} />} label="Personal Expenses" color={COLORS.amber} onPress={() => router.push("/personal-expenses")} />
             </>
           )}
-          <MenuRow icon={<Ionicons name="cloud-upload-outline" size={22} color={COLORS.primary} />} label="Import / Export" subtitle="Import or export JSON backups" color={COLORS.primary} onPress={() => router.push("/export")} />
+          <MenuRow icon={<Ionicons name="cloud-upload-outline" size={22} color={COLORS.primary} />} label="Import / Export" color={COLORS.primary} onPress={() => router.push("/export")} />
         </View>
       </View>
 
@@ -166,41 +177,10 @@ export default function MoreScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Administration</Text>
           <View style={styles.menuCard}>
-            <MenuRow icon={<Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primary} />} label="Admin" subtitle="All farms and user accounts" color={COLORS.primary} onPress={() => router.push("/admin")} />
+            <MenuRow icon={<Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primary} />} label="Admin" color={COLORS.primary} onPress={() => router.push("/admin")} />
           </View>
         </View>
       )}
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Season Overview</Text>
-        <View style={styles.statsGrid}>
-          <Pressable style={styles.statCard} onPress={() => router.push("/all-logs")} accessibilityRole="button" accessibilityLabel="Activities Logged"><Ionicons name="clipboard-outline" size={22} color={COLORS.primary} /><Text style={styles.statValue}>{activityLogs.length}</Text><Text style={styles.statLabel}>Activities Logged</Text></Pressable>
-          <Pressable style={styles.statCard} onPress={() => router.push("/inventory")} accessibilityRole="button" accessibilityLabel="Products"><Ionicons name="flask-outline" size={22} color={COLORS.teal} /><Text style={styles.statValue}>{inventory.length}</Text><Text style={styles.statLabel}>Products</Text></Pressable>
-          <Pressable style={styles.statCard} onPress={() => router.push("/observations")} accessibilityRole="button" accessibilityLabel="Observations"><Ionicons name="eye-outline" size={22} color={COLORS.amber} /><Text style={styles.statValue}>{observations.length}</Text><Text style={styles.statLabel}>Observations</Text></Pressable>
-          <Pressable onPress={() => router.push("/inventory")} accessibilityRole="button" accessibilityLabel="Low stock" style={[styles.statCard, { backgroundColor: lowStockCount > 0 ? COLORS.amberLight : COLORS.primarySurface }]}><Ionicons name="warning-outline" size={22} color={lowStockCount > 0 ? COLORS.amber : COLORS.primary} /><Text style={[styles.statValue, { color: lowStockCount > 0 ? COLORS.amber : COLORS.primary }]}>{lowStockCount}</Text><Text style={styles.statLabel}>Low Stock</Text></Pressable>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Farm Details</Text>
-        <View style={styles.infoCard}>
-          <View style={styles.infoRow}><Ionicons name="location-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Location</Text><Text style={styles.infoValue} numberOfLines={1}>{activeFarm?.location || "—"}</Text></View>
-          <View style={styles.separator} />
-          <View style={styles.infoRow}><Ionicons name="resize-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Total Area</Text><Text style={styles.infoValue}>{activeFarm?.total_acres ? `${activeFarm.total_acres} acres` : "—"}</Text></View>
-          <View style={styles.separator} />
-          <View style={styles.infoRow}><Ionicons name="key-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Ownership</Text><Text style={styles.infoValue}>{activeFarm?.lease_status || "—"}</Text></View>
-          <View style={styles.separator} />
-          <View style={styles.infoRow}><Ionicons name="flower-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Primary Crop</Text><Text style={styles.infoValue}>{activeFarm?.crop_type || "—"}</Text></View>
-          <View style={styles.separator} />
-          <View style={styles.infoRow}><Ionicons name="leaf-outline" size={16} color={COLORS.textMuted} /><Text style={styles.infoLabel}>Active Season</Text><Text style={styles.infoValue}>{activeSeasonName}</Text></View>
-          <View style={styles.separator} />
-          <Pressable style={styles.editFarmRow} onPress={() => router.push({ pathname: "/farm-setup", params: { mode: "edit" } })}>
-            <Ionicons name="create-outline" size={16} color={COLORS.primary} />
-            <Text style={styles.editFarmText}>Edit farm details</Text>
-            <Ionicons name="chevron-forward" size={14} color={COLORS.primary} />
-          </Pressable>
-        </View>
-      </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Account</Text>
@@ -301,14 +281,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.primary,
   },
-  backToPicker: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.cardBg },
-  backToPickerText: {
-    fontFamily: "Manrope_600SemiBold",
-    fontSize: 14,
-    color: COLORS.primary,
-  },
-  menuCard: { backgroundColor: COLORS.cardBg, borderRadius: 16, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, overflow: "hidden" },
-  menuRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16 },
+  detailsToggle: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 14 },
+  menuCard: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  tile: { width: "48.5%", gap: 8, padding: 14, backgroundColor: COLORS.cardBg, borderRadius: 16, ...CARD_SHADOW },
+  tileWide: { width: "100%", flexDirection: "row", alignItems: "center", gap: 14 },
   menuIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   menuContent: { flex: 1, gap: 2 },
   menuLabel: {
@@ -328,20 +304,6 @@ const styles = StyleSheet.create({
     color: COLORS.amber,
   },
   separator: { height: 1, backgroundColor: COLORS.borderLight, marginLeft: 74 },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  statCard: { flex: 1, minWidth: "45%", backgroundColor: COLORS.primarySurface, borderRadius: 14, padding: 14, gap: 6, alignItems: "flex-start" },
-  statValue: {
-    fontFamily: "Manrope_700Bold",
-    fontSize: 24,
-    color: COLORS.primary,
-    letterSpacing: -0.5,
-    fontVariant: ["tabular-nums"],
-  },
-  statLabel: {
-    fontFamily: "Manrope_400Regular",
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
   infoCard: { backgroundColor: COLORS.cardBg, borderRadius: 16, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2, overflow: "hidden" },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
   infoLabel: {

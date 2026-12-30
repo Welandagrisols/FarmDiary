@@ -90,7 +90,7 @@ function createPlantingDraft(variety: string, templateId: string): PlantingDraft
     variety,
     customVariety: "",
     planting_date: localDateISO(),
-    acres: "2",
+    acres: "",
     targetYieldKg: "",
     expectedPriceKes: "",
   };

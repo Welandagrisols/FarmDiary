@@ -248,14 +248,19 @@ export default function InventoryScreen() {
       </View>
 
       <FlatList
+        key={inventory.length > 1 ? "grid" : "list"}
+        numColumns={inventory.length > 1 ? 2 : 1}
+        columnWrapperStyle={inventory.length > 1 ? { justifyContent: "space-between" } : undefined}
         data={inventory}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <InventoryCard
-            item={item}
-            onPress={() => setSelectedItem(item)}
-            onDelete={() => removeInventory(item.id)}
-          />
+          <View style={inventory.length > 1 ? { width: "48.5%" } : undefined}>
+            <InventoryCard
+              item={item}
+              onPress={() => setSelectedItem(item)}
+              onDelete={() => removeInventory(item.id)}
+            />
+          </View>
         )}
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 20 }]}
         showsVerticalScrollIndicator={false}

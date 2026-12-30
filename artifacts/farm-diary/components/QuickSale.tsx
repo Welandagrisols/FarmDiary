@@ -175,7 +175,9 @@ export function QuickSale({ farmId, seasonId, seasonClosed, blocks, sales, role,
         ) : null}
         <Text style={styles.title}>{fixing ? "Fix sale" : "New sale"} · {new Date().toLocaleDateString("en-GB")}</Text>
         <SyncBadge />
-        <View style={styles.row}>{VEGETABLES.map((item) => chip(item.name, cropName === item.name, () => pickCrop(item.name)))}</View>
+        <View style={styles.cropGrid}>{VEGETABLES.map((item) => (
+          <View key={item.name} style={styles.cropCell}>{chip(item.name, cropName === item.name, () => pickCrop(item.name))}</View>
+        ))}</View>
         {crop?.hasType ? (
           <View style={styles.row}>
             {(["A", "B"] as const).map((type) => chip(`Type ${type}`, variety === type, () => { setVariety(type); setTypedAmount(null); }, type))}
@@ -303,6 +305,8 @@ const styles = StyleSheet.create({
   text: { fontSize: 16, color: COLORS.text },
   link: { fontSize: 16, color: COLORS.primary, padding: 8 },
   danger: { fontSize: 16, color: "#b42318" },
+  cropGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 },
+  cropCell: { width: "48.5%" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   action: { minHeight: 44, minWidth: 72, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.border, borderRadius: 10 },
   actionText: { fontSize: 16, color: COLORS.primary },

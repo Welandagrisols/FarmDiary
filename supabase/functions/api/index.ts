@@ -752,7 +752,7 @@ async function readReport(files: PreparedFile[]): Promise<ReaderOutcome> {
   if (!apiKey) {
     return { ok: false, reason: "Automatic report reading is not configured on the server.", retryable: false };
   }
-  const model = Deno.env.get("SOIL_PARSE_MODEL") || "gemini-2.5-flash";
+  const model = Deno.env.get("SOIL_PARSE_MODEL") || "gemini-3.5-flash";
   if (!/^[A-Za-z0-9._-]+$/.test(model)) {
     return { ok: false, reason: "The report reader model is not configured correctly.", retryable: false };
   }
@@ -773,7 +773,6 @@ async function readReport(files: PreparedFile[]): Promise<ReaderOutcome> {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: "user", parts }],
           generationConfig: {
-            temperature: 0.1,
             maxOutputTokens: 8192,
             responseMimeType: "application/json",
             responseSchema,
@@ -789,7 +788,8 @@ async function readReport(files: PreparedFile[]): Promise<ReaderOutcome> {
       if (response.status === 429 || response.status >= 500) {
         return { ok: false, reason: "Gemini is busy right now. Please try again shortly.", retryable: true };
       }
-      return { ok: false, reason: "The report could not be processed. It may be too large, blurred or damaged.", retryable: false };
+      const detail = String((await response.json().catch(() => null))?.error?.message ?? "").slice(0, 200);
+      return { ok: false, reason: `The report reader failed (error ${response.status}). ${detail}`.trim(), retryable: false };
     }
     const payload = await response.json() as {
       candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
@@ -1062,7 +1062,7 @@ const soilDelete: Handler = async (ctx) => {
     for (const file of (Array.isArray(test.report_files) ? test.report_files : []) as SoilReportFile[]) {
       if (!file?.path || !file.path.startsWith(`${farmId}/`) || file.path.includes("..")) continue;
       const { data: stillUsed } = await supabaseAdmin.from("soil_tests")
-        .select("id").eq("farm_id", farmId).contains("report_files", [{ path: file.path }]).limit(1);
+        .select("id").eq("farm_id", farmId).contains("report_files", JSON.stringify([{ path: file.path }])).limit(1);
       if (!stillUsed?.length) removable.push(file.path);
     }
     await removeStoredFiles(removable);
@@ -1082,7 +1082,7 @@ const soilReportUrl: Handler = async (ctx) => {
     return json(400, { message: "Invalid file." });
   }
   const { data: owner, error: lookupError } = await supabaseAdmin.from("soil_tests")
-    .select("id").eq("farm_id", farmId).contains("report_files", [{ path }]).limit(1);
+    .select("id").eq("farm_id", farmId).contains("report_files", JSON.stringify([{ path }])).limit(1);
   if (lookupError || !owner?.length) return json(404, { message: "File not found." });
   const { data, error } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(path, 300);
   if (error || !data?.signedUrl) return json(502, { message: "Could not open the file." });

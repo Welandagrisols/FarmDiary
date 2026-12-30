@@ -72,7 +72,7 @@ export function uniqueProductNames(names: readonly (string | null | undefined)[]
   const seen = new Set<string>();
   for (const value of names) {
     const name = value?.trim();
-    const key = name?.toLocaleLowerCase();
+    const key = normalizedName(name);
     if (!name || !key || seen.has(key)) continue;
     seen.add(key);
     result.push(name);
@@ -120,7 +120,8 @@ function saleKg(sale: SaleStockInput): number {
 }
 
 function normalizedName(value: string | null | undefined): string {
-  return value?.trim().toLocaleLowerCase() ?? "";
+  // "Tomatoes" sold at the POS is the same produce as the "Tomato" harvest.
+  return (value?.trim().toLocaleLowerCase() ?? "").replace(/oes$/, "o").replace(/([^s])s$/, "$1");
 }
 
 function matchesProduct(value: string | null | undefined, productName: string): boolean {

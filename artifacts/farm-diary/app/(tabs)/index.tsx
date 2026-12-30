@@ -81,6 +81,8 @@ export default function DashboardScreen() {
     harvestRecords,
     activeFarm,
     inventory,
+    activityLogs,
+    observations,
   } = useFarm();
   const [dismissedAlert, setDismissedAlert] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -485,11 +487,33 @@ export default function DashboardScreen() {
           </Text>
         </Pressable>
       ) : null}
+
+      <View style={styles.overview}>
+        {([
+          ["Activities", activityLogs.length, "/all-logs"],
+          ["Products", inventory.length, "/inventory"],
+          ["Observations", observations.length, "/observations"],
+          ["Low stock", inventory.filter((item) => {
+            const remaining = item.quantity_purchased - (item.quantity_used || 0);
+            const threshold = item.low_stock_threshold || item.quantity_purchased * 0.2;
+            return remaining < threshold && remaining >= 0;
+          }).length, "/inventory"],
+        ] as const).map(([label, value, path]) => (
+          <Pressable key={label} style={styles.overviewCard} onPress={() => router.push(path)} accessibilityRole="button">
+            <Text style={styles.overviewValue}>{value}</Text>
+            <Text style={styles.overviewLabel}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  overview: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  overviewCard: { width: "48.5%", padding: 12, borderRadius: 14, backgroundColor: COLORS.primarySurface },
+  overviewValue: { fontFamily: "Manrope_700Bold", fontSize: 22, color: COLORS.primary },
+  overviewLabel: { fontFamily: "Manrope_400Regular", fontSize: 13, color: COLORS.textSecondary },
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { paddingHorizontal: 20, gap: 14 },
   errorBanner: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: COLORS.redLight, borderRadius: 12, padding: 12 },

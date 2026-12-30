@@ -99,11 +99,12 @@ export default function SoilListScreen() {
           </View>
         ) : null}
 
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
         {visible.map((t) => {
           const st = STATUS[t.status];
           const heads = headlineResults(t);
           return (
-            <Pressable key={t.id} style={styles.card} onPress={() => router.push({ pathname: "/soil-result", params: { id: t.id } })}>
+            <Pressable key={t.id} style={[styles.card, visible.length > 1 && { width: "48.5%" }]} onPress={() => router.push({ pathname: "/soil-result", params: { id: t.id } })}>
               <View style={styles.cardTop}>
                 <Text style={styles.cardTitle} numberOfLines={1}>{plotName(t.plot_id)}{t.sample_label ? ` · ${t.sample_label}` : ""}</Text>
                 <View style={[styles.badge, { backgroundColor: st.bg }]}><Text style={[styles.badgeText, { color: st.fg }]}>{st.label}</Text></View>
@@ -126,6 +127,7 @@ export default function SoilListScreen() {
             </Pressable>
           );
         })}
+        </View>
       </ScrollView>
     </View>
   );

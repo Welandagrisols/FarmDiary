@@ -277,13 +277,18 @@ export default function ObservationsScreen() {
       )}
 
       <FlatList
+        key={sorted.length > 1 ? "grid" : "list"}
+        numColumns={sorted.length > 1 ? 2 : 1}
+        columnWrapperStyle={sorted.length > 1 ? { justifyContent: "space-between" } : undefined}
         data={sorted}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <ObservationCard
-            obs={item}
-            onDelete={canManageObservations ? () => { removeObservation(item.id).catch((e) => reportWriteError(e, "Could not remove this observation.", "Error")); } : undefined}
-          />
+          <View style={sorted.length > 1 ? { width: "48.5%" } : undefined}>
+            <ObservationCard
+              obs={item}
+              onDelete={canManageObservations ? () => { removeObservation(item.id).catch((e) => reportWriteError(e, "Could not remove this observation.", "Error")); } : undefined}
+            />
+          </View>
         )}
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 20 }]}
         showsVerticalScrollIndicator={false}

@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   slot: { flex: 1 },
-  item: { alignItems: "center", justifyContent: "center", paddingVertical: 9, borderRadius: 22, gap: 3 },
-  itemActive: { backgroundColor: COLORS.primary },
+  item: { alignItems: "center", justifyContent: "center", paddingVertical: 9, borderRadius: 22, overflow: "hidden", gap: 3 },
+  itemActive: { backgroundColor: COLORS.primary, borderRadius: 22 },
   label: { fontFamily: "Manrope_700Bold", fontSize: 12 },
 });
